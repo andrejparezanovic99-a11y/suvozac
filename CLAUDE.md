@@ -25,6 +25,7 @@ PWA (web aplikacija koja se instalira na telefon). To je glasovni suvozač kao u
 - Deonice predlažu korisnici, a objavljuju se tek kad ih administrator odobri.
 - Nema masovnog preuzimanja OSM mapa, jer to zabranjuju pravila OpenStreetMap-a.
 - Netlify Free plan ima 300 kredita mesečno, a svaka objava na produkciju košta 15. Izmene skupljaj u manje objava i za probu koristi deploy preview, koji je besplatan.
+- Mapa pri biranju rute je obična (sever gore). U vožnji (od dugmeta Vozi) je 3D: nagnuta, okreće se sa autom, auto je uvek na istom mestu (`startCamera`/`camera` u `app.js`). Aplikacija ne navodi, samo govori krivine.
 
 ## Testiranje
 - Proveri sintaksu: `node --check public/*.js netlify/functions/api.mjs`.

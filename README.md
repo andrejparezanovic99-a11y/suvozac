@@ -104,7 +104,7 @@ Druga mogućnost je GitHub Pages: napravi repozitorijum, ubaci fajlove i uključ
 Podešavanja su posebna stranica, a svaka oblast ima svoj padajući meni:
 
 - **Jezik**: izbor jezika (isto kao dugme sa globusom).
-- **Mapa**: tamna mapa · režim performansi (mreža umesto mape, štedi bateriju) · perspektivni prikaz (mapa nagnuta i okrenuta u pravcu vožnje) · režim staze (samo beleške, ruta na crnoj podlozi, traka napretka i vreme, sve krupnije) · mape bez interneta.
+- **Mapa**: tamna mapa · režim performansi (mreža umesto mape, štedi bateriju) · 3D mapa u vožnji (uključena od početka: mapa je nagnuta i okreće se sa autom, pa uvek vidiš put i boje krivina ispred sebe) · režim staze (samo beleške, ruta na crnoj podlozi, traka napretka i vreme, sve krupnije) · mape bez interneta.
 - **Glas i zvuk**: glas, snimanje sopstvenog glasa, način čitanja, brzina, visina i jačina glasa, udaljenost, raskrsnice, brze krivine, bip, probni glas.
 - **Krivine**: preciznost rute (razmak tačaka 3–10 m) i najveći radijus koji se još računa kao krivina (300–2000 m).
 - **Udobna brzina po jačini**: za svaku jačinu (1–6) brzina kojom ti je udobno da je prođeš. Koristi se za upozorenje i simulaciju.

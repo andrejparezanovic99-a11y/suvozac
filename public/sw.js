@@ -1,5 +1,5 @@
 /* Suvozač — service worker: aplikacija radi i bez interneta (osim nove rute i pretrage). */
-var VERSION = 'suvozac-v6';
+var VERSION = 'suvozac-v7';
 var SHELL = ['./', 'index.html', 'style.css', 'app.js', 'pacenotes.js', 'i18n.js', 'voice.js', 'stages.js', 'vendor/identity.js', 'manifest.webmanifest',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css', 'icons/icon-192.png', 'icons/icon-512.png'];
 var TILES = 'suvozac-tiles';

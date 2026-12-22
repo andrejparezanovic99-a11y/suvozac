@@ -38,7 +38,7 @@
     skipFlat: false, sayDist: true, sayJunctions: true,
     timer: true, countdown: true, autoCountdown: true, beeps: true, autoSplit: true,
     keepAwake: true, sim: 70,
-    darkMap: false, perfMode: false, perspective: false, trackMode: false,
+    darkMap: false, perfMode: false, perspective: true, v3d: 1, trackMode: false,
     precision: 5, maxRadius: 500,
     comfort: { 1: 30, 2: 45, 3: 60, 4: 80, 5: 105, 6: 140 },
     leadTable: [40, 65, 130, 150, 190, 220],
@@ -46,6 +46,7 @@
   };
   var firstRun = !store('settings');
   var S = Object.assign({}, clone(DEF), store('settings') || {});
+  if (!firstRun && !store('settings').v3d) { S.perspective = true; S.v3d = 1; } // od v7 je 3D mapa u vožnji podrazumevana (posle toga važi izbor korisnika)
   if (S.speedWarn === 'off') S.warnOn = false; delete S.speedWarn; delete S.lead;
   function saveSettings() { try { store('settings', S); } catch (e) {} }
   function L() { return I18N.LANGS[S.lang] || I18N.LANGS.en; }
@@ -71,7 +72,7 @@
   function L_map() {
     var m = window.L.map('map', { zoomControl: false }).setView(store('view') || [44.8125, 20.4612], store('zoom') || 12);
     m.attributionControl.setPrefix(false);
-    m.on('moveend', function () { var c = m.getCenter(); try { store('view', [c.lat, c.lng]); store('zoom', m.getZoom()); } catch (e) {} });
+    m.on('moveend', function () { if (drive) return; var c = m.getCenter(); try { store('view', [c.lat, c.lng]); store('zoom', m.getZoom()); } catch (e) {} });
     return m;
   }
   var Lf = window.L;
@@ -276,13 +277,14 @@
   function drawRouteLayers() {
     state.layers.clearLayers(); state.altLayers.clearLayers();
     var r = curRoute(); if (!r) return;
+    var d3 = !!drive && S.perspective, w = d3 ? 2 : 1; // u 3D vožnji put je deblji, a ostali putevi se ne crtaju
     state.routes.forEach(function (alt, i) {
-      if (i === state.sel) return;
+      if (i === state.sel || d3) return;
       var pl = Lf.polyline(alt.coords, { color: '#8a93a3', weight: 6, opacity: 0.7 }).addTo(state.altLayers);
       pl.on('click', function (e) { Lf.DomEvent.stop(e); selectAlt(i); });
     });
-    Lf.polyline(r.coords, { color: '#0d0f12', weight: 10, opacity: 0.85, interactive: false }).addTo(state.layers);
-    Lf.polyline(r.coords, { color: '#dfe3ea', weight: 5, opacity: 0.95, interactive: false }).addTo(state.layers);
+    Lf.polyline(r.coords, { color: '#0d0f12', weight: 10 * w, opacity: 0.85, interactive: false }).addTo(state.layers);
+    Lf.polyline(r.coords, { color: '#dfe3ea', weight: d3 ? 14 : 5, opacity: 0.95, interactive: false }).addTo(state.layers);
     var res = state.result;
     res.notes.forEach(function (n, idx) {
       var a = Math.floor(n.s0 / res.route.step), b = Math.ceil(n.s1 / res.route.step);
@@ -290,7 +292,7 @@
       var pts = [];
       for (var i = Math.max(0, a); i <= Math.min(res.route.n - 1, b); i++) pts.push(res.route.latlng(i));
       if (pts.length < 2) { var p = Pacenotes.pointAt(res.route, n.sApex); pts = [p, p]; }
-      var pl = Lf.polyline(pts, { color: noteColor(n), weight: n.type === 'hazard' ? 11 : 7, opacity: 1 }).addTo(state.layers);
+      var pl = Lf.polyline(pts, { color: noteColor(n), weight: (n.type === 'hazard' ? 11 : 7) * w, opacity: 1 }).addTo(state.layers);
       pl.bindPopup('<b>' + esc(I18N.noteText(n, S.lang, S.notation)) + '</b>' +
         (n.radius && !n.edited ? '<br>R ≈ ' + n.radius + ' m · ' + n.angle + '°' : '') +
         '<br><button class="pedit" data-i="' + idx + '">' + esc(T('editNote')) + '</button>');
@@ -830,6 +832,7 @@
     var b = $('cdBig'); b.textContent = big || ''; b.className = cls || '';
     $('cdMsg').textContent = msg || '';
     $('btnCountdown').hidden = !showBtn;
+    $('cdBox').classList.toggle('num', !showBtn && !msg); // samo READY/3/2/1/GO: bez pozadine, da se vidi put
   }
   function cdHide() { $('cdBox').hidden = true; }
 
@@ -999,7 +1002,7 @@
     $('timerVal').textContent = '0:00.0'; $('timerRow').className = '';
     $('simSpeed').value = String(S.sim);
     applyMapStyle();
-    if (S.perspective) { map.dragging.disable(); map.invalidateSize(false); drive.heading = null; }
+    if (S.perspective) startCamera(res.route);
     sheetHeight();
     if (S.keepAwake) requestWake();
     Voice.audio();
@@ -1016,7 +1019,7 @@
       drive.watch = navigator.geolocation.watchPosition(function (p) { if (drive) onFix(p); }, onFixError,
       { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
     }
-    map.setZoom(Math.max(map.getZoom(), 16));
+    if (!drive.cam) map.setZoom(Math.max(map.getZoom(), 16));
   }
 
   function waitingAtStart() {
@@ -1071,18 +1074,78 @@
     }
   }
 
-  /* perspektiva: mapa nagnuta i okrenuta u pravcu vožnje */
-  function perspective(R, s) {
+  /* ---------- 3D mapa u vožnji ----------
+     Mapa je nagnuta i okrenuta u pravcu vožnje, a auto (strelica) uvek stoji na istom mestu pri dnu.
+     Leaflet pomera mapu samo povremeno; između toga je u svakom kadru glatko pomera i okreće CSS. */
+  var CAM_ZOOM = 17, CAM_TILT = 'perspective(900px) rotateX(55deg)';
+  function startCamera(R) {
+    var p0 = Pacenotes.pointAt(R, 0);
+    drive.cam = { zoom0: map.getZoom(), ll: p0, h: routeHeading(R, 0) || 0, pos: null, hd: null, y: null, k: 1.4, t: performance.now(), n: 0 };
+    map.invalidateSize(false);
+    map.setView(p0, CAM_ZOOM, { animate: false });
+    drawRouteLayers();
+    drive.raf = requestAnimationFrame(camera);
+  }
+  function stopCamera(cam) {
+    map.getContainer().style.transform = '';
+    map.invalidateSize(false);
+    map.setView(cam.ll, cam.zoom0, { animate: false });
+  }
+  function turn(from, to) { return ((to - from) % 360 + 540) % 360 - 180; } // najkraći okret, u stepenima
+  function camera(now) {
+    var c = drive && drive.cam; if (!c) return;
+    drive.raf = requestAnimationFrame(camera);
+    var dt = Math.min(0.5, Math.max(0, (now - c.t) / 1000)); c.t = now;
+    var to = map.project(c.ll, CAM_ZOOM);
+    if (!c.pos || c.pos.distanceTo(to) > 400) c.pos = to;                 // prvi položaj ili skok: odmah
+    else c.pos = c.pos.add(to.subtract(c.pos).multiplyBy(1 - Math.exp(-dt / 0.25)));
+    if (c.hd == null) c.hd = c.h; else c.hd += turn(c.hd, c.h) * (1 - Math.exp(-dt / 0.35));
+    // sporije = bliže, brže = vidi se dalje
+    var k = 1.4 - 0.4 * Math.max(0, Math.min(1, (drive.speed * 3.6 - 40) / 70));
+    c.k += (k - c.k) * (1 - Math.exp(-dt / 1.5));
+    // auto stoji nisko u delu ekrana između kartice sa krivinom i donje trake
+    if (c.n++ % 20 === 0) {
+      var card = $('callCard').getBoundingClientRect(), W2 = window.innerWidth, H = window.innerHeight, side = card.right < W2 * 0.6; // položen telefon: mapa je desno od kartice
+      var top = side ? 0 : card.bottom, bot = side ? H : $('driveBar').getBoundingClientRect().top;
+      c.toY = top + (bot - top) * 0.8; c.x = side ? (card.right + W2) / 2 : W2 / 2;
+    }
+    c.y = c.y == null ? c.toY : c.y + (c.toY - c.y) * (1 - Math.exp(-dt / 0.25));
+
+    var off = c.pos.subtract(map.project(map.getCenter(), CAM_ZOOM));
+    if (Math.abs(off.x) > 80 || Math.abs(off.y) > 80) {
+      map.setView(map.unproject(c.pos, CAM_ZOOM), CAM_ZOOM, { animate: false });
+      off = c.pos.subtract(map.project(map.getCenter(), CAM_ZOOM));
+    }
+    map.getContainer().style.transform = 'translate(' + (c.x - window.innerWidth / 2).toFixed(1) + 'px,' + (c.y - window.innerHeight / 2).toFixed(1) + 'px) ' + CAM_TILT + ' scale(' + c.k.toFixed(3) +
+      ') rotate(' + (-c.hd).toFixed(2) + 'deg) translate(' + (-off.x).toFixed(1) + 'px,' + (-off.y).toFixed(1) + 'px)';
+    // oznake A, B i M ostaju uspravne
+    if (c.lblHd == null || c.n % 20 === 0 || Math.abs(turn(c.lblHd, c.hd)) > 1) {
+      c.lblHd = c.hd;
+      map.getContainer().querySelectorAll('.wp').forEach(function (el) { el.style.transform = 'rotate(' + c.hd.toFixed(1) + 'deg)'; });
+    }
+    $('car').style.top = c.y.toFixed(1) + 'px'; $('car').style.left = c.x + 'px';
+    var acc = drive.gps && drive.gps.acc, mpp = 40075016 * Math.cos(c.ll[0] * Math.PI / 180) / (256 * Math.pow(2, CAM_ZOOM));
+    var d = acc ? Math.min(600, 2 * acc / mpp * c.k) : 0, el = $('carAcc');
+    el.style.width = el.style.height = d.toFixed(0) + 'px';
+    el.style.transform = 'translate(-50%,-50%) ' + CAM_TILT;
+  }
+  /* pravac puta oko položaja s, u stepenima od severa */
+  function routeHeading(R, s) {
     var i0 = Math.max(0, Math.round((s - 10) / R.step)), i1 = Math.min(R.n - 1, Math.round((s + 30) / R.step));
-    if (i1 <= i0) return;
-    var h = Math.atan2(R.xs[i1] - R.xs[i0], R.ys[i1] - R.ys[i0]) * 180 / Math.PI; // smer od severa, u stepenima
-    if (drive.heading == null) drive.heading = h;
-    var d = h - drive.heading; while (d > 180) d -= 360; while (d < -180) d += 360;
-    drive.heading += d * 0.5;  // glatko okretanje
-    map.getContainer().style.transform = 'translateY(16vh) perspective(1100px) rotateX(52deg) rotate(' + (-drive.heading).toFixed(1) + 'deg)';
+    if (i1 <= i0) return null;
+    return Math.atan2(R.xs[i1] - R.xs[i0], R.ys[i1] - R.ys[i0]) * 180 / Math.PI;
+  }
+  /* van rute nema linije puta, pa se pravac uzima iz samog kretanja */
+  function travelHeading(ll) {
+    var c = drive.cam, p = c.from;
+    if (!p) { c.from = ll; return; }
+    if (map.distance(p, ll) < 8) return;
+    c.h = Math.atan2((ll[1] - p[1]) * Math.cos(ll[0] * Math.PI / 180), ll[0] - p[0]) * 180 / Math.PI;
+    c.from = ll;
   }
 
   function moveMe(ll) {
+    if (drive.cam) { drive.cam.ll = ll; hideAccuracy(); if (me) me.setLatLng(ll); return; }
     showMe(ll[0], ll[1], drive.gps && drive.gps.acc);
     if (Date.now() - drive.userPan > 8000) map.panTo(ll, { animate: false });
   }
@@ -1109,6 +1172,7 @@
     var offLimit = Math.max(50, (acc || 0) * 1.5);
     if (loc.dist > offLimit) {
       drive.fix = null; drive.prevS = null; moveMe(ll);
+      if (drive.cam) travelHeading(ll);
       if (!drive.off) { drive.off = true; sayTokens([{ k: 'offRoute' }]); }
       $('callDist').textContent = '—'; $('callText').textContent = W('offRoute'); $('callNext').textContent = '';
       if (drive.tm) renderTimer();
@@ -1153,7 +1217,7 @@
       moveMe([f.ll[0] + q[0] - f.on[0], f.ll[1] + q[1] - f.on[1]]);
     }
     $('progBar').style.width = Math.min(100, s / R.length * 100).toFixed(1) + '%';
-    if (S.perspective) perspective(R, s);
+    if (drive.cam) { var hd = routeHeading(R, s); if (hd != null) drive.cam.h = hd; drive.cam.from = null; }
 
     while (drive.next < notes.length && notes[drive.next].s0 < s - 5) drive.next++;
     var k = drive.next;
@@ -1210,13 +1274,15 @@
     if (drive.gpsTimer) clearInterval(drive.gpsTimer);
     if (drive.tm && drive.tm.timeouts) drive.tm.timeouts.forEach(clearTimeout);
     if (drive.watch != null) navigator.geolocation.clearWatch(drive.watch);
+    var cam = drive.cam;
+    if (drive.raf) cancelAnimationFrame(drive.raf);
     drive = null; hideAccuracy();
     saveStats(true);
     Voice.cancel();
     releaseWake(); cdHide();
     document.body.classList.remove('driving');
-    map.getContainer().style.transform = '';
-    applyMapStyle(); map.dragging.enable(); map.invalidateSize(false);
+    applyMapStyle();
+    if (cam) { stopCamera(cam); drawWaypoints(); if (state.result) drawRouteLayers(); }
     $('drive').hidden = true; sheetHeight();
   }
 
