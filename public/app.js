@@ -34,7 +34,8 @@
     return I18N.LANGS[l] ? l : 'en';
   }
   var DEF = {
-    lang: defaultLang(), notation: 'words', lead: 6, rate: 1.1, pitch: 1, volume: 1, voiceName: 'auto',
+    lang: defaultLang(), notation: 'words', lead: 6, rate: 1.1, pitch: 1, volume: 1,
+    voiceName: 'ai', vAi: 1,   // 'ai' = ugrađeni glas; za jezik bez snimaka radi kao 'auto'
     skipFlat: false, sayDist: true, sayJunctions: true,
     timer: true, countdown: true, autoCountdown: true, beeps: true, autoSplit: true,
     keepAwake: true, sim: 70,
@@ -47,6 +48,7 @@
   var firstRun = !store('settings');
   var S = Object.assign({}, clone(DEF), store('settings') || {});
   if (!firstRun && !store('settings').v3d) { S.perspective = true; S.v3d = 1; } // od v7 je 3D mapa u vožnji podrazumevana (posle toga važi izbor korisnika)
+  if (!firstRun && !store('settings').vAi) { if (S.voiceName === 'auto') S.voiceName = 'ai'; S.vAi = 1; } // od v8 je ugrađeni glas podrazumevan; ručno izabran glas ostaje
   if (S.speedWarn === 'off') S.warnOn = false; delete S.speedWarn; delete S.lead;
   function saveSettings() { try { store('settings', S); } catch (e) {} }
   function L() { return I18N.LANGS[S.lang] || I18N.LANGS.en; }
@@ -54,6 +56,7 @@
   function W(k) { return L()[k]; }
   Voice.init(S);
   Voice.loadLang(S.lang);
+  Voice.loadPack(S.lang).then(function () { fillVoiceSelect(); });
 
   function applyLang() {
     document.documentElement.lang = S.lang;
@@ -570,6 +573,7 @@
   function setLang(l) {
     S.lang = l; saveSettings(); voiceWarned = false;
     Voice.loadLang(S.lang).then(refreshVoiceCount);
+    Voice.loadPack(S.lang).then(function () { fillVoiceSelect(); });
     applyLang(); fillVoiceSelect(); renderLangLists(); buildSettingRows(); syncSettingsUI();
     if (hooks.onLang) hooks.onLang();
     sayText(W('ready'), true);
@@ -590,7 +594,8 @@
 
   function fillVoiceSelect() {
     var sel = $('setVoice'), list = Voice.listVoices(S.lang);
-    sel.innerHTML = '<option value="auto">' + esc(T('voiceAuto')) + '</option>' +
+    sel.innerHTML = (Voice.hasPack(S.lang) ? '<option value="ai">' + esc(T('voiceAi')) + '</option>' : '') +
+      '<option value="auto">' + esc(T('voiceAuto')) + '</option>' +
       list.map(function (v) { return '<option value="' + esc(v.name) + '">' + esc(v.name) + (v.localService ? '' : ' ☁') + '</option>'; }).join('') +
       '<option value="mine">' + esc(T('voiceMine')) + '</option>';
     sel.value = S.voiceName;
@@ -671,8 +676,8 @@
       if (k === 'autoSplit') drawSplits();
       if (k === 'precision' || k === 'maxRadius') { clearTimeout(reTimer); reTimer = setTimeout(reanalyze, 300); }
       if (k === 'darkMap' || k === 'perfMode') applyMapStyle();
-      if (k === 'voiceName' && S.voiceName === 'mine') {
-        var m = Voice.missing(S.lang); if (m) toast(T('missingClips').replace('{n}', m), 5000);
+      if (k === 'voiceName' && Voice.clipSource() != null) {
+        var m = Voice.missing(S.lang, Voice.clipSource()); if (m) toast(T('missingClips').replace('{n}', m), 5000);
       }
     });
   });
@@ -793,7 +798,7 @@
     warnNoVoice();
   }
   function warnNoVoice() {
-    if (!voiceWarned && S.voiceName !== 'mine' && Voice.voicesLoaded() && !Voice.pickVoice(S.lang)) { voiceWarned = true; toast(T('noVoice'), 6000); }
+    if (!voiceWarned && Voice.clipSource() == null && Voice.voicesLoaded() && !Voice.pickVoice(S.lang)) { voiceWarned = true; toast(T('noVoice'), 6000); }
   }
 
   /* ---------- zvučni signali ---------- */

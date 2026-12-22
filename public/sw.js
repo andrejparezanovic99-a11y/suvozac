@@ -1,12 +1,18 @@
 /* Suvozač — service worker: aplikacija radi i bez interneta (osim nove rute i pretrage). */
-var VERSION = 'suvozac-v7';
-var SHELL = ['./', 'index.html', 'style.css', 'app.js', 'pacenotes.js', 'i18n.js', 'voice.js', 'stages.js', 'vendor/identity.js', 'manifest.webmanifest',
+var VERSION = 'suvozac-v8';
+var SHELL = ['./', 'index.html', 'style.css', 'app.js', 'pacenotes.js', 'i18n.js', 'voice.js', 'stages.js', 'vendor/identity.js', 'manifest.webmanifest', 'voices/voices.json',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css', 'icons/icon-192.png', 'icons/icon-512.png'];
 var TILES = 'suvozac-tiles';
 var MAX_TILES = 3000;
 
 self.addEventListener('install', function (e) {
-  e.waitUntil(caches.open(VERSION).then(function (c) { return c.addAll(SHELL); }).then(function () { return self.skipWaiting(); }));
+  e.waitUntil(caches.open(VERSION).then(function (c) {
+    return c.addAll(SHELL).then(function () { return c.match('voices/voices.json'); }).then(function (r) { return r.json(); }).then(function (packs) {
+      // ugrađeni glas: svi snimci sa spiska
+      var files = []; Object.keys(packs).forEach(function (l) { packs[l].forEach(function (k) { files.push('voices/' + l + '/' + k + '.mp3'); }); });
+      return c.addAll(files);
+    });
+  }).then(function () { return self.skipWaiting(); }));
 });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (keys) {
