@@ -59,6 +59,12 @@ Druga mogućnost je GitHub Pages: napravi repozitorijum, ubaci fajlove i uključ
    - **Ekran**: drži ekran upaljen tokom vožnje
    - „Vrati podrazumevano“ vraća sve na početne vrednosti
 
+## GPS signal
+
+- **Pokazivač** (crtice gore desno tokom vožnje i pri snimanju rute): zeleno = dobar, žuto = srednji, crveno = slab ili ga nema. Broj ispod (npr. ±6 m) je moguća greška položaja, a na mapi je to plavi krug oko tebe.
+- **Nadoknada kašnjenja**: GPS javlja položaj otprilike jednom u sekundi. Između toga aplikacija procenjuje iz brzine gde si, pa najave ne kasne. Štoperica i statistika koriste samo prave GPS položaje, ne procenu.
+- **Slab GPS pre starta** (greška veća od 25 m): aplikacija to napiše i izgovori, a automatsko odbrojavanje čeka bolji signal. Ako ne želiš da čekaš, pritisni „Kreni odbrojavanje“.
+
 ## Štoperica od A do B
 
 - Kad stigneš u tačku A, aplikacija prikaže „Na startu“.

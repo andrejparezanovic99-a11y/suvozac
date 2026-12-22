@@ -21,6 +21,7 @@ PWA (web aplikacija koja se instalira na telefon). To je glasovni suvozač kao u
 ## Važne odluke (ne menjaj ih bez razgovora sa Andrejom)
 - **Na javnom putu nema rang-liste najbržih.** Deonice tipa `regularity` imaju zadatu prosečnu brzinu, a pobeđuje onaj ko je najbliži zadatom vremenu. „Najbrže vreme“ važi samo za `closed`, odnosno stazu ili put zatvoren za saobraćaj. Ovo je zbog bezbednosti.
 - Simulacija se **nikad** ne upisuje u tabelu.
+- Nadoknada kašnjenja GPS-a (`estimatedS` u `app.js`) važi samo za najave i prikaz. Štoperica i statistika koriste samo prave GPS položaje.
 - Deonice predlažu korisnici, a objavljuju se tek kad ih administrator odobri.
 - Nema masovnog preuzimanja OSM mapa, jer to zabranjuju pravila OpenStreetMap-a.
 - Netlify Free plan ima 300 kredita mesečno, a svaka objava na produkciju košta 15. Izmene skupljaj u manje objava i za probu koristi deploy preview, koji je besplatan.
@@ -31,5 +32,4 @@ PWA (web aplikacija koja se instalira na telefon). To je glasovni suvozač kao u
 - Netlify Identity ne radi pod `netlify dev`, pa se prijava proverava na deploy preview-u.
 
 ## Ideje koje čekaju
-- Pokazivač jačine GPS signala i krug preciznosti, nadoknada kašnjenja GPS-a (procena položaja iz brzine) i upozorenje „slab GPS“ pre starta.
 - Prava Android/iOS aplikacija (npr. Capacitor), zbog GPS-a u pozadini.

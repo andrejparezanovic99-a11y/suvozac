@@ -564,6 +564,17 @@
   };
   Object.keys(STG).forEach(function (k) { Object.assign(LANGS[k].ui, STG[k]); });
 
+  /* jačina GPS signala */
+  var GPS = {
+    sr: { gpsLost: 'GPS signal je izgubljen. Čekam da se vrati…', gpsWeak: 'Slab GPS (±{n} m). Najave mogu da budu neprecizne.', gpsWeakStart: 'Slab GPS (±{n} m). Sačekaj bolji signal pre starta.', gpsHold: 'Slab GPS (±{n} m) — odbrojavanje čeka bolji signal', gpsWeakSay: 'Slab GPS signal' },
+    en: { gpsLost: 'GPS signal lost. Waiting for it to return…', gpsWeak: 'Weak GPS (±{n} m). Calls may be inaccurate.', gpsWeakStart: 'Weak GPS (±{n} m). Wait for a better signal before you start.', gpsHold: 'Weak GPS (±{n} m) — the countdown is waiting for a better signal', gpsWeakSay: 'Weak GPS signal' },
+    de: { gpsLost: 'GPS-Signal verloren. Warte auf Empfang…', gpsWeak: 'Schwaches GPS (±{n} m). Ansagen können ungenau sein.', gpsWeakStart: 'Schwaches GPS (±{n} m). Warte vor dem Start auf besseren Empfang.', gpsHold: 'Schwaches GPS (±{n} m) — der Countdown wartet auf besseren Empfang', gpsWeakSay: 'Schwaches GPS-Signal' },
+    it: { gpsLost: 'Segnale GPS perso. In attesa che ritorni…', gpsWeak: 'GPS debole (±{n} m). Le note possono essere imprecise.', gpsWeakStart: 'GPS debole (±{n} m). Aspetta un segnale migliore prima di partire.', gpsHold: 'GPS debole (±{n} m) — il conto alla rovescia attende un segnale migliore', gpsWeakSay: 'Segnale GPS debole' },
+    es: { gpsLost: 'Señal GPS perdida. Esperando a que vuelva…', gpsWeak: 'GPS débil (±{n} m). Los avisos pueden ser imprecisos.', gpsWeakStart: 'GPS débil (±{n} m). Espera una señal mejor antes de salir.', gpsHold: 'GPS débil (±{n} m) — la cuenta atrás espera una señal mejor', gpsWeakSay: 'Señal GPS débil' },
+    fr: { gpsLost: 'Signal GPS perdu. En attente de son retour…', gpsWeak: 'GPS faible (±{n} m). Les annonces peuvent être imprécises.', gpsWeakStart: 'GPS faible (±{n} m). Attendez un meilleur signal avant de partir.', gpsHold: 'GPS faible (±{n} m) — le compte à rebours attend un meilleur signal', gpsWeakSay: 'Signal GPS faible' }
+  };
+  Object.keys(GPS).forEach(function (k) { Object.assign(LANGS[k].ui, GPS[k]); });
+
   var COMMON = { cdReady: 'Ready', cdGo: 'Go!' };
   var HAZARDS = ['pothole', 'gravel', 'crest', 'bump', 'narrow', 'bridge', 'dontcut', 'slippery'];
   var DISTS = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 150, 200, 250, 300, 350, 400];

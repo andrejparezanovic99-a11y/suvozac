@@ -336,3 +336,15 @@ table.lb { width: 100%; border-collapse: collapse; font-size: 15px; }
   #searchForm.open { flex: 1; }
   #top:has(#searchForm.open) > .icon { display: none; }
 }
+
+/* v6: jačina GPS signala */
+.gpsind { display: grid; justify-items: center; gap: 3px; color: #2fd26b; }
+.gpsind .bars { display: flex; align-items: flex-end; gap: 3px; height: 18px; }
+.gpsind .bars i { width: 5px; border-radius: 1px; background: #444a55; }
+.gpsind .bars i:nth-child(1) { height: 6px; } .gpsind .bars i:nth-child(2) { height: 10px; }
+.gpsind .bars i:nth-child(3) { height: 14px; } .gpsind .bars i:nth-child(4) { height: 18px; }
+.gpsind.l1 .bars i:nth-child(-n+1), .gpsind.l2 .bars i:nth-child(-n+2), .gpsind.l3 .bars i:nth-child(-n+3), .gpsind.l4 .bars i { background: currentColor; }
+.gpsind.l2 { color: var(--acc); } .gpsind.l1, .gpsind.l0 { color: #ff6259; }
+.gpsind small { font-size: 12px; font-weight: 700; line-height: 1; }
+#gpsInd { position: absolute; top: 10px; right: 12px; }
+.recTitle .gpsind { margin-left: auto; }

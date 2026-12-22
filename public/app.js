@@ -473,12 +473,19 @@
     if (!navigator.geolocation) { toast(T('gpsErr')); return; }
     navigator.geolocation.getCurrentPosition(function (p) {
       var lat = p.coords.latitude, lng = p.coords.longitude;
-      showMe(lat, lng); map.setView([lat, lng], 15);
+      showMe(lat, lng, p.coords.accuracy); map.setView([lat, lng], 15);
       if (state.wps.length === 0) setPoint('A', lat, lng);
     }, function () { toast(T('gpsErr')); }, { enableHighAccuracy: true, timeout: 15000 });
   };
   var me = null;
-  function showMe(lat, lng) {
+  var accCircle = null;
+  function hideAccuracy() { if (accCircle) { map.removeLayer(accCircle); accCircle = null; } }
+  /* acc: preciznost u metrima (krug oko položaja); bez nje (simulacija) krug se sklanja */
+  function showMe(lat, lng, acc) {
+    if (acc > 0) {
+      if (!accCircle) accCircle = Lf.circle([lat, lng], { radius: acc, color: '#2d8cff', weight: 1, opacity: 0.6, fillOpacity: 0.12, interactive: false }).addTo(map);
+      else { accCircle.setLatLng([lat, lng]); accCircle.setRadius(acc); }
+    } else hideAccuracy();
     if (!me) me = Lf.marker([lat, lng], { icon: Lf.divIcon({ className: '', html: '<div class="me"></div>', iconSize: [22, 22], iconAnchor: [11, 11] }), interactive: false, zIndexOffset: 1000 }).addTo(map);
     else me.setLatLng([lat, lng]);
   }
@@ -912,7 +919,10 @@
       if (S.countdown) {
         if (speed < 1) tm.still += dt; else tm.still = 0;
         if (S.autoCountdown) {
-          cdShow(T('atStart'), 'ready', T('holdStill').replace('{n}', Math.max(1, Math.ceil(3 - tm.still))), true);
+          if (gpsWeak()) { // slab GPS: automatsko odbrojavanje čeka bolji signal (dugme i dalje radi)
+            tm.still = 0;
+            cdShow(T('atStart'), 'ready', T('gpsHold').replace('{n}', Math.round(drive.gps.acc)), true);
+          } else cdShow(T('atStart'), 'ready', T('holdStill').replace('{n}', Math.max(1, Math.ceil(3 - tm.still))), true);
           if (tm.still >= 3) startCountdown();
         } else cdShow(T('atStart'), 'ready', '', true);
         if (tm.st === 'start' && s > tm.sMin + 25) { startRun(now, false); cdHide(); }
@@ -930,6 +940,48 @@
     renderTimer();
   }
 
+  /* ================= GPS signal ================= */
+  var GPS_WEAK = 25;        // m; preko ovoga je signal slab
+  var GPS_LOST = 4000;      // ms bez novog položaja tokom kretanja = signal izgubljen
+  var MAX_AHEAD = 2;        // s; najviše koliko se položaj procenjuje unapred
+  function gpsLevel(acc) { return acc <= 8 ? 4 : (acc <= 15 ? 3 : (acc <= GPS_WEAK ? 2 : 1)); }
+  function gpsInd(el, level, acc) {
+    el.className = 'gpsind l' + level;
+    el.innerHTML = '<span class="bars"><i></i><i></i><i></i><i></i></span><small>' + (level ? '±' + Math.round(acc) + ' m' : 'GPS') + '</small>';
+  }
+  function gpsWeak() { return !!(drive && drive.gps && drive.gps.acc > GPS_WEAK); }
+  /* starost GPS podatka u sekundama; ako se satovi telefona i GPS-a ne slažu, ne nadoknađujemo je */
+  function fixAge(ts) { var a = Date.now() - ts; return a > 0 && a < 3000 ? Math.min(1000, a) / 1000 : 0; }
+  function onFix(p) {
+    var c = p.coords, now = performance.now(), g = drive.gps || (drive.gps = { since: now });
+    g.acc = c.accuracy || 0; g.t = now; g.err = null;
+    if (g.acc <= GPS_WEAK) g.since = null; else if (g.since == null) g.since = now;
+    tick([c.latitude, c.longitude], (c.speed != null && !isNaN(c.speed)) ? c.speed : null, g.acc, fixAge(p.timestamp));
+    renderGps();
+  }
+  function onFixError(e) {
+    if (!drive) return;
+    drive.gpsErr = e && e.code === 1 ? 'gpsErr' : 'gpsLost';
+    if (drive.gps) drive.gps.err = drive.gpsErr;
+    renderGps();
+  }
+  function renderGps() {
+    if (!drive || drive.sim) return;
+    var g = drive.gps, now = performance.now(), tm = drive.tm, before = !tm || tm.st === 'wait' || tm.st === 'start', msg = '', level = 0;
+    if (!g) msg = T(drive.gpsErr || 'gpsWait');
+    else if (g.err) msg = T(g.err);
+    else if (now - g.t > GPS_LOST && drive.speed > 2) msg = T('gpsLost'); // dok auto stoji, neki telefoni ne šalju nov položaj
+    else {
+      level = gpsLevel(g.acc);
+      if (level === 1) msg = T(tm && before ? 'gpsWeakStart' : 'gpsWeak').replace('{n}', Math.round(g.acc));
+      // glasom samo pre starta, kad je signal slab duže od 4 s (prvi položaji su uvek neprecizni)
+      if (level === 1 && before && now - g.since > 4000 && (g.said == null || now - g.said > 60000)) { g.said = now; sayText(T('gpsWeakSay')); }
+    }
+    gpsInd($('gpsInd'), level, g && g.acc);
+    var el = $('gpsMsg');
+    if (el.hidden !== !msg || el.textContent !== msg) { el.textContent = msg; el.hidden = !msg; sheetHeight(); }
+  }
+
   /* ================= vožnja ================= */
   var drive = null;
   function startDrive(sim) {
@@ -943,7 +995,7 @@
     $('timerRow').hidden = !drive.tm; $('splitRow').hidden = true; cdHide();
     $('regRow').hidden = !(drive.stage && drive.stage.kind === 'regularity');
     if (!$('regRow').hidden) { $('regLbl').textContent = T('targetTime'); $('regDelta').textContent = fmtTime(drive.stage.target_ms); $('regDelta').className = ''; $('regTarget').textContent = drive.stage.target_kmh + ' km/h'; }
-    $('gpsMsg').textContent = T('gpsWait');
+    $('gpsInd').hidden = sim; renderGps();
     $('timerVal').textContent = '0:00.0'; $('timerRow').className = '';
     $('simSpeed').value = String(S.sim);
     applyMapStyle();
@@ -959,11 +1011,9 @@
       tick(Pacenotes.pointAt(res.route, 0), 0);
     } else {
       if (!navigator.geolocation) { toast(T('gpsErr')); return; }
-      drive.watch = navigator.geolocation.watchPosition(function (p) {
-        $('gpsMsg').hidden = true;
-        var sp = p.coords.speed;
-        tick([p.coords.latitude, p.coords.longitude], (sp != null && !isNaN(sp)) ? sp : null, p.coords.accuracy);
-      }, function () { $('gpsMsg').hidden = false; $('gpsMsg').textContent = T('gpsErr'); },
+      drive.est = setInterval(function () { if (drive.fix) guide(estimatedS()); }, 200);
+      drive.gpsTimer = setInterval(renderGps, 1000);
+      drive.watch = navigator.geolocation.watchPosition(function (p) { if (drive) onFix(p); }, onFixError,
       { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
     }
     map.setZoom(Math.max(map.getZoom(), 16));
@@ -1032,11 +1082,21 @@
     map.getContainer().style.transform = 'translateY(16vh) perspective(1100px) rotateX(52deg) rotate(' + (-drive.heading).toFixed(1) + 'deg)';
   }
 
-  function tick(ll, speed, acc) {
-    var res = state.result, R = res.route, notes = res.notes;
-    showMe(ll[0], ll[1]);
+  function moveMe(ll) {
+    showMe(ll[0], ll[1], drive.gps && drive.gps.acc);
     if (Date.now() - drive.userPan > 8000) map.panTo(ll, { animate: false });
+  }
 
+  /* nadoknada kašnjenja: GPS javlja položaj otprilike jednom u sekundi i sa zakašnjenjem,
+     pa se između dva položaja pređeni put procenjuje iz brzine (najviše MAX_AHEAD sekundi) */
+  function estimatedS() {
+    var f = drive.fix;
+    return Math.min(state.result.route.length, f.s + f.v * Math.min(MAX_AHEAD, (performance.now() - f.t) / 1000));
+  }
+
+  /* pravi položaj (GPS ili simulacija); štoperica i statistika koriste samo njega, nikad procenu */
+  function tick(ll, speed, acc, age) {
+    var R = state.result.route;
     var loc = Pacenotes.locate(R, ll[0], ll[1], drive.idx);
     var now = performance.now();
     if (speed == null) {
@@ -1048,6 +1108,7 @@
 
     var offLimit = Math.max(50, (acc || 0) * 1.5);
     if (loc.dist > offLimit) {
+      drive.fix = null; drive.prevS = null; moveMe(ll);
       if (!drive.off) { drive.off = true; sayTokens([{ k: 'offRoute' }]); }
       $('callDist').textContent = '—'; $('callText').textContent = W('offRoute'); $('callNext').textContent = '';
       if (drive.tm) renderTimer();
@@ -1074,6 +1135,22 @@
         drive.doneCounted = true; ST.done++; ST.longest = Math.max(ST.longest, R.length); saveStats(true);
       }
       saveStats();
+    }
+
+    if (drive.sim) { moveMe(ll); guide(s); return; }
+    // procena samo kad se zaista krećemo napred po ruti, i nikad pre starta
+    var ahead = drive.prevS != null && s > drive.prevS && drive.speed > 1 && !(drive.tm && /^(wait|start|cd)$/.test(drive.tm.st));
+    drive.prevS = s;
+    drive.fix = { s: s, ll: ll, on: Pacenotes.pointAt(R, s), v: ahead ? drive.speed : 0, t: now - (age || 0) * 1000 };
+    guide(estimatedS());
+  }
+
+  /* prikaz i najave za položaj s na ruti (stvarni ili procenjeni) */
+  function guide(s) {
+    var R = state.result.route, notes = state.result.notes, f = drive.fix;
+    if (f) {
+      var q = Pacenotes.pointAt(R, s);
+      moveMe([f.ll[0] + q[0] - f.on[0], f.ll[1] + q[1] - f.on[1]]);
     }
     $('progBar').style.width = Math.min(100, s / R.length * 100).toFixed(1) + '%';
     if (S.perspective) perspective(R, s);
@@ -1129,9 +1206,11 @@
     if (!drive) return;
     if (drive.timer) clearInterval(drive.timer);
     if (drive.disp) clearInterval(drive.disp);
+    if (drive.est) clearInterval(drive.est);
+    if (drive.gpsTimer) clearInterval(drive.gpsTimer);
     if (drive.tm && drive.tm.timeouts) drive.tm.timeouts.forEach(clearTimeout);
     if (drive.watch != null) navigator.geolocation.clearWatch(drive.watch);
-    drive = null;
+    drive = null; hideAccuracy();
     saveStats(true);
     Voice.cancel();
     releaseWake(); cdHide();
@@ -1159,16 +1238,18 @@
     recording = { pts: [], dist: 0 };
     document.body.classList.add('recording');
     $('recBar').hidden = false; $('recGps').textContent = T('gpsWait');
+    gpsInd($('recInd'), 0);
     $('recKm').textContent = '0.00'; $('recPts').textContent = '0'; $('recSpd').textContent = '0';
     if (S.keepAwake) requestWake();
     sheetHeight();
     var line = Lf.polyline([], { color: '#ff3b30', weight: 5 }).addTo(map);
     recording.line = line;
     recording.watch = navigator.geolocation.watchPosition(function (p) {
-      var c = p.coords; $('recGps').textContent = '';
-      if (c.accuracy > 30) { $('recGps').textContent = 'GPS ±' + Math.round(c.accuracy) + ' m'; return; }
+      var c = p.coords; $('recGps').textContent = c.accuracy > 30 ? T('gpsWeak').replace('{n}', Math.round(c.accuracy)) : '';
+      gpsInd($('recInd'), gpsLevel(c.accuracy), c.accuracy); sheetHeight();
+      if (c.accuracy > 30) return;
       var pt = [c.latitude, c.longitude], last = recording.pts[recording.pts.length - 1];
-      showMe(pt[0], pt[1]); map.panTo(pt, { animate: false });
+      showMe(pt[0], pt[1], c.accuracy); map.panTo(pt, { animate: false });
       if (last) {
         var d = map.distance(last, pt);
         if (d < 3) return;
@@ -1178,13 +1259,13 @@
       $('recKm').textContent = (recording.dist / 1000).toFixed(2);
       $('recPts').textContent = recording.pts.length;
       $('recSpd').textContent = c.speed != null && !isNaN(c.speed) ? Math.round(c.speed * 3.6) : '–';
-    }, function () { $('recGps').textContent = T('gpsErr'); }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+    }, function (e) { gpsInd($('recInd'), 0); $('recGps').textContent = T(e.code === 1 ? 'gpsErr' : 'gpsLost'); }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
   };
   function endRecording() {
     if (!recording) return null;
     navigator.geolocation.clearWatch(recording.watch);
     map.removeLayer(recording.line);
-    var r = recording; recording = null;
+    var r = recording; recording = null; hideAccuracy();
     releaseWake();
     document.body.classList.remove('recording');
     $('recBar').hidden = true; sheetHeight();

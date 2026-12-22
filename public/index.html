@@ -82,7 +82,7 @@
 
 <!-- Snimanje rute vožnjom -->
 <section id="recBar" class="sheet" hidden>
-  <h2 class="recTitle"><span class="dot"></span><span data-i18n="recording"></span></h2>
+  <h2 class="recTitle"><span class="dot"></span><span data-i18n="recording"></span><span id="recInd" class="gpsind"></span></h2>
   <p class="hint" data-i18n="recHint"></p>
   <div class="stats">
     <div><b id="recKm">0.00</b><span>km</span></div>
@@ -100,6 +100,7 @@
 <section id="drive" hidden>
   <div id="progress"><i id="progBar"></i></div>
   <div id="callCard">
+    <div id="gpsInd" class="gpsind" hidden></div>
     <div id="callDist">—</div>
     <div id="callText"></div>
     <div id="callNext"></div>
