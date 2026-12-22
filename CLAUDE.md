@@ -10,7 +10,7 @@ PWA (web aplikacija koja se instalira na telefon). To je glasovni suvozač kao u
   - `pacenotes.js`: prepoznavanje krivina iz geometrije rute (preuzorkovanje, zakrivljenost, klasifikacija 1–6, hairpin, square), `locate`, `smoothTrace`.
   - `i18n.js`: svi tekstovi i reči za govor. Najava se pravi od „tokena“ (`noteTokens`, `callTokens`). Svaki novi tekst mora da se doda u **svih 6 jezika**.
   - `voice.js`: sintetički glas (bira najbolji), „AI glas (ugrađeni)“ (`voiceName: 'ai'`, snimci iz `voices/`) i „moj snimljeni glas“ (snimci reči u IndexedDB, sečenje tišine, spajanje).
-  - `voices/<jezik>/<ključ>.mp3`: snimci ugrađenog glasa, ključevi su iz `I18N.recordList`. Spisak je u `voices/voices.json` (čitaju ga i `voice.js` i `sw.js`), pa novi snimak ili jezik mora da se upiše i tu. Za jezik bez snimaka `'ai'` radi kao automatski glas. Ako najavi fali makar jedan snimak, cela ide sintetičkim glasom.
+  - `voices/<jezik>/<ključ>.mp3`: snimci ugrađenog glasa (za sada `sr` i `en`), ključevi su iz `I18N.recordList`. Spisak je u `voices/voices.json` (čitaju ga i `voice.js` i `sw.js`), pa novi snimak ili jezik mora da se upiše i tu. Za jezik bez snimaka `'ai'` radi kao automatski glas. Ako najavi fali makar jedan snimak, cela ide sintetičkim glasom. Kad stigne jedan dugačak snimak sa svim rečima: iseci ga po prepoznatom govoru, ne samo po tišini (neke reči su spojene, a fraze imaju pauzu u sebi), i svaki isečak proveri prepoznavanjem govora.
   - `app.js`: mapa (Leaflet + OSM), rutiranje (OSRM), beleške, vožnja, štoperica, podešavanja, statistika.
   - `stages.js`: meni Deonice, prijava (Netlify Identity), profil, predlozi, tabela, upis vremena.
   - `vendor/identity.js`: `@netlify/identity` spakovan esbuild-om (izvor je `src/identity-entry.js`).

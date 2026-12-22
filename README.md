@@ -78,7 +78,7 @@ Druga mogućnost je GitHub Pages: napravi repozitorijum, ubaci fajlove i uključ
 
 ## Glas
 
-- **AI glas (ugrađeni)**: gotovi snimci na srpskom, dolaze uz aplikaciju i rade i bez interneta. Za srpski je ovo podrazumevani glas. Menja se u Podešavanja → Glas i zvuk → Glas. Vremena, međuvremena i tvoje sopstvene napomene i dalje izgovara sintetički glas telefona, jer za njih nema snimaka.
+- **AI glas (ugrađeni)**: gotovi snimci na srpskom i engleskom, dolaze uz aplikaciju i rade i bez interneta. Za ta dva jezika je ovo podrazumevani glas. Menja se u Podešavanja → Glas i zvuk → Glas. Vremena, međuvremena i tvoje sopstvene napomene i dalje izgovara sintetički glas telefona, jer za njih nema snimaka.
 - **Automatski izbor glasa**: aplikacija bira najkvalitetniji glas na telefonu (prednost imaju „Natural/Neural/Premium“ i Google glasovi). U Podešavanjima → Glas možeš i ručno da ga izabereš. ☁ znači da glasu treba internet; ako ga nema, aplikacija sama prelazi na glas sa telefona.
 - Najave su kraće i bez nepotrebnih pauza („200 oštra desno pa blaga levo“). Podesivi su brzina, visina i jačina glasa.
 - **Moj snimljeni glas**: Podešavanja → Snimi svoj glas. Svaku reč (udaljenosti, brojeve, krivine, napomene…) snimiš jednom; aplikacija sama seče tišinu i izjednačava jačinu, pa reči spaja bez pauza. Zatim u „Glas“ izaberi „Moj snimljeni glas“. Ako neka reč nije snimljena, ta najava ide sintetičkim glasom. Za kvalitetniji Android glas: Podešavanja telefona → Pretvaranje teksta u govor → Google → preuzmi glas visokog kvaliteta.
@@ -140,7 +140,7 @@ Dodaci: duga, zatvara se, otvara se, pažnja (oštra krivina posle dugog pravca)
 - `pacenotes.js`: prepoznavanje krivina (radijus, ugao, klasifikacija). Pragovi su u `DEFAULTS` i u funkciji `analyze`.
 - `i18n.js`: jezici. Novi jezik dodaješ tako što kopiraš jedan blok i prevedeš ga.
 - `voice.js`: izbor glasa, snimanje i puštanje sopstvenog glasa.
-- `public/voices/sr/`: snimci AI glasa, jedan mp3 po reči (ime fajla je ključ iz `i18n.js`); `public/voices/voices.json` je spisak snimaka po jezicima.
+- `public/voices/sr/` i `public/voices/en/`: snimci AI glasa, jedan mp3 po reči (ime fajla je ključ iz `i18n.js`); `public/voices/voices.json` je spisak snimaka po jezicima.
 - `app.js`: mapa, rute, GPS, govor.
 - `sw.js` + `manifest.webmanifest`: instalacija na telefon i rad bez interneta.
 
