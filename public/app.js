@@ -2,6 +2,7 @@
 (function () {
   'use strict';
 
+  var APP_VERSION = 10;   // isti broj kao VERSION u sw.js; vidi se na dnu Podešavanja
   var OSRM = 'https://router.project-osrm.org/route/v1/driving/';
   var NOMINATIM = 'https://nominatim.openstreetmap.org/search';
   var SEV_COLOR = { 1: '#d0021b', 2: '#ff3b30', 3: '#ff8a00', 4: '#ffd400', 5: '#9bd34a', 6: '#2fbf71', R: '#4aa3ff', H: '#b26bff' };
@@ -65,6 +66,7 @@
     $('toFinishLbl').textContent = 'km ' + T('finishIn');
     $('langCode').textContent = S.lang.toUpperCase();
     $('langName').textContent = L().name;
+    $('appVer').textContent = T('version') + ' ' + APP_VERSION;
     updateHint();
     if (state.result) { renderNotesList(); drawRouteLayers(); }
     renderAlts();
@@ -1289,6 +1291,7 @@
     applyMapStyle();
     if (cam) { stopCamera(cam); drawWaypoints(); if (state.result) drawRouteLayers(); }
     $('drive').hidden = true; sheetHeight();
+    applyUpdate();
   }
 
   $('btnDrive').onclick = function () { startDrive(false); };
@@ -1370,7 +1373,24 @@
   window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installEvt = e; $('btnInstall').hidden = false; sheetHeight(); });
   $('btnInstall').onclick = function () { if (installEvt) { installEvt.prompt(); installEvt = null; $('btnInstall').hidden = true; sheetHeight(); } };
 
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(function () {});
+  /* nova verzija: kad se preuzme, aplikacija se sama osveži (ali nikad usred vožnje, snimanja ili pravljenja rute) */
+  var newVersion = false;
+  function applyUpdate() {
+    if (!newVersion || drive || recording) return;
+    if (state.wps.length || document.querySelector('dialog[open], .page:not([hidden])')) { toast(T('updReady'), 6000); return; }
+    location.reload();
+  }
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    var hadWorker = !!navigator.serviceWorker.controller; // prvo otvaranje ikad nije "nova verzija"
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (!hadWorker) { hadWorker = true; return; }
+      newVersion = true; applyUpdate();
+    });
+    navigator.serviceWorker.register('sw.js').then(function (reg) {
+      // instalirana aplikacija često samo "oživi" iz pozadine: i tada proveri ima li nove verzije
+      document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') reg.update().catch(function () {}); });
+    }).catch(function () {});
+  }
 
   window.addEventListener('resize', sheetHeight);
   applyMapStyle();

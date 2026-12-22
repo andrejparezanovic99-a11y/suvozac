@@ -575,6 +575,17 @@
   };
   Object.keys(GPS).forEach(function (k) { Object.assign(LANGS[k].ui, GPS[k]); });
 
+  /* verzija aplikacije */
+  var UPD = {
+    sr: { version: 'Verzija', updReady: 'Stigla je nova verzija. Zatvori aplikaciju i ponovo je otvori.' },
+    en: { version: 'Version', updReady: 'A new version is ready. Close the app and open it again.' },
+    de: { version: 'Version', updReady: 'Eine neue Version ist bereit. App schließen und wieder öffnen.' },
+    it: { version: 'Versione', updReady: "È pronta una nuova versione. Chiudi l'app e riaprila." },
+    es: { version: 'Versión', updReady: 'Hay una nueva versión. Cierra la aplicación y vuelve a abrirla.' },
+    fr: { version: 'Version', updReady: "Une nouvelle version est prête. Fermez l'application puis rouvrez-la." }
+  };
+  Object.keys(UPD).forEach(function (k) { Object.assign(LANGS[k].ui, UPD[k]); });
+
   var COMMON = { cdReady: 'Ready', cdGo: 'Go!' };
   var HAZARDS = ['pothole', 'gravel', 'crest', 'bump', 'narrow', 'bridge', 'dontcut', 'slippery'];
   var DISTS = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 150, 200, 250, 300, 350, 400];

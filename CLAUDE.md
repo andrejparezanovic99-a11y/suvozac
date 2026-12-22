@@ -14,7 +14,7 @@ PWA (web aplikacija koja se instalira na telefon). To je glasovni suvozač kao u
   - `app.js`: mapa (Leaflet + OSM), rutiranje (OSRM), beleške, vožnja, štoperica, podešavanja, statistika.
   - `stages.js`: meni Deonice, prijava (Netlify Identity), profil, predlozi, tabela, upis vremena.
   - `vendor/identity.js`: `@netlify/identity` spakovan esbuild-om (izvor je `src/identity-entry.js`).
-  - `sw.js`: rad bez interneta. Pri svakoj izmeni fajlova povećaj `VERSION`.
+  - `sw.js`: rad bez interneta. Pri svakoj izmeni fajlova povećaj `VERSION`, i isti broj upiši u `APP_VERSION` u `app.js` (vidi se na dnu Podešavanja). Kad se nova verzija preuzme, aplikacija se sama osveži (`applyUpdate`), ali ne usred vožnje.
 - `netlify/functions/api.mjs`: API `/api/*` (profili, deonice, odobravanje, tabela, upis vremena), sa proverom nemogućih vremena.
 - `netlify/database/migrations/`: Postgres (Netlify Database). **Nikad ne menjaj primenjenu migraciju**, za izmenu dodaj novu.
 - Administrator se određuje preko promenljive `ADMIN_EMAILS` ili Identity uloge `admin`.

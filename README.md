@@ -114,6 +114,7 @@ Podešavanja su posebna stranica, a svaka oblast ima svoj padajući meni:
 - **Štoperica**: štoperica, odbrojavanje, automatsko odbrojavanje, automatsko međuvreme.
 - **Statistika**: da li se računa i simulacija, brisanje statistike.
 - **Ekran**: drži ekran upaljen.
+- Na dnu Podešavanja piše **broj verzije**. Kad izađe nova, aplikacija je sama preuzme i osveži se.
 
 ## Statistika (dugme sa stubićima)
 
