@@ -1,0 +1,252 @@
+/* Suvozač API — profili, deonice i tabele vremena.
+ *
+ *  GET    /api/me                         ko sam ja + moj profil
+ *  POST   /api/profile                    napravi/izmeni profil {nickname, car}
+ *  GET    /api/stages                     odobrene deonice (?status=pending: moji predlozi, admin vidi sve)
+ *  GET    /api/stages/:id                 jedna deonica sa linijom puta
+ *  POST   /api/stages                     predlog nove deonice (admin: odmah odobrena)
+ *  POST   /api/stages/:id/review          admin: {action: 'approve'|'reject', name?, kind?, target_kmh?}
+ *  DELETE /api/stages/:id                 admin: brisanje deonice
+ *  GET    /api/stages/:id/leaderboard     tabela: najbolja vožnja svakog vozača
+ *  POST   /api/runs                       upis vremena {stage_id, time_ms, max_kmh, jump}
+ */
+import { getDatabase } from '@netlify/database';
+import { getUser } from '@netlify/identity';
+
+const json = (data, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
+const fail = (status, error) => json({ error }, status);
+
+/* ---------- pomoćne funkcije ---------- */
+function isAdmin(user) {
+  if (!user) return false;
+  if ((user.roles || []).includes('admin')) return true;
+  const list = (process.env.ADMIN_EMAILS || '').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean);
+  return !!user.email && list.includes(user.email.toLowerCase());
+}
+
+function routeLength(coords) {
+  const R = 6371000, rad = Math.PI / 180;
+  let d = 0;
+  for (let i = 1; i < coords.length; i++) {
+    const [la1, lo1] = coords[i - 1], [la2, lo2] = coords[i];
+    const a = Math.sin((la2 - la1) * rad / 2) ** 2 + Math.cos(la1 * rad) * Math.cos(la2 * rad) * Math.sin((lo2 - lo1) * rad / 2) ** 2;
+    d += 2 * R * Math.asin(Math.sqrt(a));
+  }
+  return d;
+}
+
+function cleanText(v, max) {
+  if (v == null) return null;
+  const s = String(v).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+  return s ? s.slice(0, max) : null;
+}
+
+function validCoords(c) {
+  if (!Array.isArray(c) || c.length < 2 || c.length > 6000) return null;
+  const out = [];
+  for (const p of c) {
+    if (!Array.isArray(p) || p.length < 2) return null;
+    const la = Number(p[0]), lo = Number(p[1]);
+    if (!Number.isFinite(la) || !Number.isFinite(lo) || Math.abs(la) > 90 || Math.abs(lo) > 180) return null;
+    out.push([Math.round(la * 1e6) / 1e6, Math.round(lo * 1e6) / 1e6]);
+  }
+  return out;
+}
+
+const targetMs = (stage) => (stage.kind === 'regularity' && stage.target_kmh ? Math.round(stage.length_m / (stage.target_kmh / 3.6) * 1000) : null);
+
+function stageOut(s, withCoords) {
+  const o = {
+    id: s.id, name: s.name, description: s.description, kind: s.kind, target_kmh: s.target_kmh,
+    length_m: s.length_m, status: s.status, created_at: s.created_at, target_ms: targetMs(s),
+    start: s.coords ? s.coords[0] : undefined, end: s.coords ? s.coords[s.coords.length - 1] : undefined,
+    author: s.author || undefined, runs: s.runs != null ? Number(s.runs) : undefined,
+    best_ms: s.best_ms != null ? Number(s.best_ms) : undefined, best_diff: s.best_diff != null ? Number(s.best_diff) : undefined
+  };
+  if (withCoords) o.coords = s.coords;
+  return o;
+}
+
+/* ---------- glavni ruter (db i user se ubacuju, da može da se testira) ---------- */
+export async function handle(req, { db, user }) {
+  const url = new URL(req.url);
+  const parts = url.pathname.replace(/^\/api\/?/, '').split('/').filter(Boolean);
+  const method = req.method;
+  const sql = db.sql;
+  const body = method === 'POST' ? await req.json().catch(() => ({})) : {};
+  const admin = isAdmin(user);
+
+  async function myProfile() {
+    if (!user) return null;
+    const rows = await sql`SELECT user_id, nickname, car FROM profiles WHERE user_id = ${user.id}`;
+    return rows[0] || null;
+  }
+
+  // GET /api/me
+  if (parts[0] === 'me' && method === 'GET') {
+    if (!user) return json({ user: null, profile: null, admin: false });
+    return json({ user: { id: user.id, email: user.email, name: user.name || null }, profile: await myProfile(), admin });
+  }
+
+  // POST /api/profile
+  if (parts[0] === 'profile' && method === 'POST') {
+    if (!user) return fail(401, 'login');
+    const nickname = cleanText(body.nickname, 20);
+    const car = cleanText(body.car, 40);
+    if (!nickname || nickname.length < 3 || !/^[\p{L}\p{N} _.\-]+$/u.test(nickname)) return fail(400, 'nickname');
+    const taken = await sql`SELECT 1 FROM profiles WHERE lower(nickname) = lower(${nickname}) AND user_id <> ${user.id}`;
+    if (taken.length) return fail(409, 'nickname_taken');
+    await sql`INSERT INTO profiles (user_id, nickname, car) VALUES (${user.id}, ${nickname}, ${car})
+              ON CONFLICT (user_id) DO UPDATE SET nickname = EXCLUDED.nickname, car = EXCLUDED.car`;
+    return json({ profile: await myProfile() });
+  }
+
+  // /api/stages ...
+  if (parts[0] === 'stages') {
+    const id = parts[1] ? Number(parts[1]) : null;
+    if (parts[1] && !Number.isInteger(id)) return fail(404, 'not_found');
+
+    // GET /api/stages
+    if (!id && method === 'GET') {
+      if (url.searchParams.get('status') === 'pending') {
+        if (!user) return fail(401, 'login');
+        const rows = admin
+          ? await sql`SELECT s.*, p.nickname AS author FROM stages s LEFT JOIN profiles p ON p.user_id = s.created_by
+                      WHERE s.status = 'pending' ORDER BY s.created_at DESC LIMIT 200`
+          : await sql`SELECT s.*, p.nickname AS author FROM stages s LEFT JOIN profiles p ON p.user_id = s.created_by
+                      WHERE s.created_by = ${user.id} AND s.status <> 'approved' ORDER BY s.created_at DESC LIMIT 50`;
+        return json({ stages: rows.map((s) => stageOut(s, true)) });
+      }
+      const rows = await sql`
+        SELECT s.*, COUNT(r.id) AS runs, MIN(r.time_ms) AS best_ms, MIN(r.diff_ms) AS best_diff
+        FROM stages s LEFT JOIN runs r ON r.stage_id = s.id
+        WHERE s.status = 'approved' GROUP BY s.id ORDER BY s.name LIMIT 500`;
+      return json({ stages: rows.map((s) => stageOut(s, false)) });
+    }
+
+    // POST /api/stages  — predlog nove deonice
+    if (!id && method === 'POST') {
+      if (!user) return fail(401, 'login');
+      if (!(await myProfile())) return fail(403, 'profile');
+      const name = cleanText(body.name, 60);
+      const description = cleanText(body.description, 300);
+      const kind = body.kind === 'closed' ? 'closed' : 'regularity';
+      const target = kind === 'regularity' ? Math.round(Number(body.target_kmh)) : null;
+      const coords = validCoords(body.coords);
+      if (!name || name.length < 3) return fail(400, 'name');
+      if (kind === 'regularity' && !(target >= 10 && target <= 130)) return fail(400, 'target');
+      if (!coords) return fail(400, 'coords');
+      const len = Math.round(routeLength(coords));
+      if (len < 200 || len > 50000) return fail(400, 'length');
+      if (!admin) {
+        const mine = await sql`SELECT COUNT(*) AS n FROM stages WHERE created_by = ${user.id} AND status = 'pending'`;
+        if (Number(mine[0].n) >= 10) return fail(429, 'too_many_pending');
+      }
+      const status = admin ? 'approved' : 'pending';
+      const rows = await sql`INSERT INTO stages (name, description, kind, target_kmh, coords, length_m, status, created_by, reviewed_at)
+        VALUES (${name}, ${description}, ${kind}, ${target}, ${JSON.stringify(coords)}::jsonb, ${len}, ${status}, ${user.id}, ${admin ? new Date() : null})
+        RETURNING *`;
+      return json({ stage: stageOut(rows[0], false) }, 201);
+    }
+
+    if (id) {
+      const found = await sql`SELECT * FROM stages WHERE id = ${id}`;
+      const stage = found[0];
+      if (!stage) return fail(404, 'not_found');
+      const visible = stage.status === 'approved' || admin || (user && stage.created_by === user.id);
+      if (!visible) return fail(404, 'not_found');
+
+      // GET /api/stages/:id
+      if (!parts[2] && method === 'GET') return json({ stage: stageOut(stage, true) });
+
+      // DELETE /api/stages/:id
+      if (!parts[2] && method === 'DELETE') {
+        if (!admin) return fail(403, 'admin');
+        await sql`DELETE FROM stages WHERE id = ${id}`;
+        return json({ ok: true });
+      }
+
+      // POST /api/stages/:id/review
+      if (parts[2] === 'review' && method === 'POST') {
+        if (!admin) return fail(403, 'admin');
+        const action = body.action === 'reject' ? 'rejected' : 'approved';
+        const name = cleanText(body.name, 60) || stage.name;
+        const kind = body.kind === 'closed' || body.kind === 'regularity' ? body.kind : stage.kind;
+        let target = body.target_kmh != null ? Math.round(Number(body.target_kmh)) : stage.target_kmh;
+        if (kind === 'closed') target = null;
+        if (kind === 'regularity' && !(target >= 10 && target <= 130)) return fail(400, 'target');
+        const rows = await sql`UPDATE stages SET status = ${action}, name = ${name}, kind = ${kind}, target_kmh = ${target}, reviewed_at = NOW()
+                               WHERE id = ${id} RETURNING *`;
+        return json({ stage: stageOut(rows[0], false) });
+      }
+
+      // GET /api/stages/:id/leaderboard
+      if (parts[2] === 'leaderboard' && method === 'GET') {
+        if (stage.status !== 'approved') return json({ stage: stageOut(stage, false), rows: [], me: null });
+        const order = stage.kind === 'regularity' ? 'diff' : 'time';
+        const best = order === 'diff'
+          ? await sql`SELECT DISTINCT ON (r.user_id) r.user_id, r.time_ms, r.diff_ms, r.avg_kmh, r.jump, r.created_at, p.nickname, p.car
+                      FROM runs r JOIN profiles p ON p.user_id = r.user_id WHERE r.stage_id = ${id}
+                      ORDER BY r.user_id, r.diff_ms ASC, r.created_at ASC`
+          : await sql`SELECT DISTINCT ON (r.user_id) r.user_id, r.time_ms, r.diff_ms, r.avg_kmh, r.jump, r.created_at, p.nickname, p.car
+                      FROM runs r JOIN profiles p ON p.user_id = r.user_id WHERE r.stage_id = ${id}
+                      ORDER BY r.user_id, r.time_ms ASC, r.created_at ASC`;
+        const counts = await sql`SELECT user_id, COUNT(*) AS n FROM runs WHERE stage_id = ${id} GROUP BY user_id`;
+        const n = Object.fromEntries(counts.map((c) => [c.user_id, Number(c.n)]));
+        best.sort((a, b) => (order === 'diff' ? a.diff_ms - b.diff_ms : a.time_ms - b.time_ms) || new Date(a.created_at) - new Date(b.created_at));
+        const rows = best.map((r, i) => ({
+          rank: i + 1, nickname: r.nickname, car: r.car, time_ms: r.time_ms, diff_ms: r.diff_ms,
+          avg_kmh: r.avg_kmh, jump: r.jump, date: r.created_at, runs: n[r.user_id] || 1, me: !!user && r.user_id === user.id
+        }));
+        const me = rows.find((r) => r.me) || null;
+        return json({ stage: stageOut(stage, false), order, rows: rows.slice(0, 100), me });
+      }
+    }
+    return fail(405, 'method');
+  }
+
+  // POST /api/runs — upis vremena
+  if (parts[0] === 'runs' && method === 'POST') {
+    if (!user) return fail(401, 'login');
+    if (!(await myProfile())) return fail(403, 'profile');
+    const sid = Number(body.stage_id);
+    const st = (await sql`SELECT * FROM stages WHERE id = ${sid} AND status = 'approved'`)[0];
+    if (!st) return fail(404, 'not_found');
+    const time = Math.round(Number(body.time_ms));
+    const maxKmh = Number(body.max_kmh) || null;
+    // provera: nemoguće brza ili predugačka vožnja se ne upisuje
+    if (!(time > 0) || time > 6 * 3600 * 1000) return fail(400, 'time');
+    const avg = st.length_m / (time / 1000) * 3.6;
+    if (avg > 250 || (maxKmh != null && (maxKmh > 300 || maxKmh < 0))) return fail(400, 'implausible');
+    const recent = await sql`SELECT 1 FROM runs WHERE user_id = ${user.id} AND created_at > NOW() - INTERVAL '20 seconds'`;
+    if (recent.length) return fail(429, 'too_fast');
+    const tms = targetMs(st);
+    const diff = tms != null ? Math.abs(time - tms) : null;
+    await sql`INSERT INTO runs (stage_id, user_id, time_ms, diff_ms, avg_kmh, max_kmh, jump)
+              VALUES (${sid}, ${user.id}, ${time}, ${diff}, ${Math.round(avg * 10) / 10}, ${maxKmh}, ${!!body.jump})`;
+    // mesto u tabeli posle upisa
+    const order = st.kind === 'regularity' ? 'diff' : 'time';
+    const best = order === 'diff'
+      ? await sql`SELECT user_id, MIN(diff_ms) AS v FROM runs WHERE stage_id = ${sid} GROUP BY user_id`
+      : await sql`SELECT user_id, MIN(time_ms) AS v FROM runs WHERE stage_id = ${sid} GROUP BY user_id`;
+    const mine = best.find((b) => b.user_id === user.id);
+    const rank = 1 + best.filter((b) => Number(b.v) < Number(mine.v)).length;
+    const personalBest = order === 'diff' ? diff <= Number(mine.v) : time <= Number(mine.v);
+    return json({ ok: true, rank, of: best.length, diff_ms: diff, target_ms: tms, personal_best: personalBest }, 201);
+  }
+
+  return fail(404, 'not_found');
+}
+
+/* ---------- Netlify funkcija ---------- */
+export default async (req) => {
+  try {
+    const user = await getUser();
+    return await handle(req, { db: getDatabase(), user });
+  } catch (e) {
+    console.error(e);
+    return fail(500, 'server');
+  }
+};
+
+export const config = { path: '/api/*' };

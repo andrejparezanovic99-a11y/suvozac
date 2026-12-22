@@ -1,0 +1,1233 @@
+/* Suvozač — glavna logika aplikacije: mapa, rute, beleške, GPS, štoperica, govor. */
+(function () {
+  'use strict';
+
+  var OSRM = 'https://router.project-osrm.org/route/v1/driving/';
+  var NOMINATIM = 'https://nominatim.openstreetmap.org/search';
+  var SEV_COLOR = { 1: '#d0021b', 2: '#ff3b30', 3: '#ff8a00', 4: '#ffd400', 5: '#9bd34a', 6: '#2fbf71', R: '#4aa3ff', H: '#b26bff' };
+  var LEAD_BANDS = [0, 30, 50, 90, 120, 150];                       // km/h, granice za najavu krivina
+  // brzina kroz krivinu (m/s) iz podešavanja "Udobna brzina po jačini"
+  function comfortSpeed(n) {
+    var sev = n.kind === 'hairpin' ? 1 : (n.kind === 'square' ? 2 : (n.sev || 6));
+    return (S.comfort[sev] || 60) / 3.6;
+  }
+  function leadDist(v) { // v u m/s -> metri
+    var kmh = v * 3.6, i = LEAD_BANDS.length - 1;
+    while (i > 0 && kmh < LEAD_BANDS[i]) i--;
+    return S.leadTable[i];
+  }
+
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+
+  /* ================= podešavanja ================= */
+  function store(k, v) {
+    try {
+      if (v === undefined) return JSON.parse(localStorage.getItem('suvozac.' + k));
+      localStorage.setItem('suvozac.' + k, JSON.stringify(v));
+    } catch (e) { if (v !== undefined) throw e; return null; }
+  }
+  function defaultLang() {
+    var l = (navigator.language || 'en').slice(0, 2).toLowerCase();
+    if (l === 'hr' || l === 'bs' || l === 'sh' || l === 'me') return 'sr';
+    return I18N.LANGS[l] ? l : 'en';
+  }
+  var DEF = {
+    lang: defaultLang(), notation: 'words', lead: 6, rate: 1.1, pitch: 1, volume: 1, voiceName: 'auto',
+    skipFlat: false, sayDist: true, sayJunctions: true,
+    timer: true, countdown: true, autoCountdown: true, beeps: true, autoSplit: true,
+    keepAwake: true, sim: 70,
+    darkMap: false, perfMode: false, perspective: false, trackMode: false,
+    precision: 5, maxRadius: 500,
+    comfort: { 1: 30, 2: 45, 3: 60, 4: 80, 5: 105, 6: 140 },
+    leadTable: [40, 65, 130, 150, 190, 220],
+    warnOn: true, warnTol: 10, statsSim: false
+  };
+  var firstRun = !store('settings');
+  var S = Object.assign({}, clone(DEF), store('settings') || {});
+  if (S.speedWarn === 'off') S.warnOn = false; delete S.speedWarn; delete S.lead;
+  function saveSettings() { try { store('settings', S); } catch (e) {} }
+  function L() { return I18N.LANGS[S.lang] || I18N.LANGS.en; }
+  function T(k) { return L().ui[k] || I18N.LANGS.en.ui[k] || k; }
+  function W(k) { return L()[k]; }
+  Voice.init(S);
+  Voice.loadLang(S.lang);
+
+  function applyLang() {
+    document.documentElement.lang = S.lang;
+    document.querySelectorAll('[data-i18n]').forEach(function (el) { el.textContent = T(el.getAttribute('data-i18n')); });
+    document.querySelectorAll('[data-i18n-ph]').forEach(function (el) { el.placeholder = T(el.getAttribute('data-i18n-ph')); });
+    $('toFinishLbl').textContent = 'km ' + T('finishIn');
+    $('langCode').textContent = S.lang.toUpperCase();
+    $('langName').textContent = L().name;
+    updateHint();
+    if (state.result) { renderNotesList(); drawRouteLayers(); }
+    renderAlts();
+  }
+
+  /* ================= mapa ================= */
+  var map = L_map();
+  function L_map() {
+    var m = window.L.map('map', { zoomControl: false }).setView(store('view') || [44.8125, 20.4612], store('zoom') || 12);
+    m.attributionControl.setPrefix(false);
+    m.on('moveend', function () { var c = m.getCenter(); try { store('view', [c.lat, c.lng]); store('zoom', m.getZoom()); } catch (e) {} });
+    return m;
+  }
+  var Lf = window.L;
+  var tiles = null;
+  /* izgled mape: obična/tamna, mreža (performanse), režim staze, perspektiva */
+  function applyMapStyle() {
+    var dark = !!S.darkMap, want = dark ? 'dark' : 'osm';
+    if (!tiles || tiles._kind !== want) {
+      if (tiles) map.removeLayer(tiles);
+      tiles = dark
+        ? Lf.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { subdomains: 'abcd', maxZoom: 19,
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a> · OSRM' })
+        : Lf.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19,
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · OSRM' });
+      tiles._kind = want; tiles.addTo(map); tiles.bringToBack();
+    }
+    var driving = !!drive, b = document.body.classList;
+    map.getContainer().classList.toggle('grid', !!S.perfMode && (driving || !!state.result));
+    b.toggle('track', driving && !!S.trackMode);
+    b.toggle('persp', driving && !!S.perspective);
+    $('attrib').hidden = !(b.contains('persp') || (driving && S.trackMode));
+    $('attrib').textContent = dark ? '© OpenStreetMap © CARTO' : '© OpenStreetMap';
+  }
+
+  var state = {
+    wps: [], markers: [], routes: [], sel: 0, result: null,
+    mode: null,          // null | 'via' | 'hazard' | 'split'
+    splits: [],          // ručna međuvremena (pređeni put u m)
+    layers: Lf.layerGroup().addTo(map), altLayers: Lf.layerGroup().addTo(map), splitLayer: Lf.layerGroup().addTo(map)
+  };
+  function curRoute() { return state.routes[state.sel]; }
+  function stageOf() { var r = curRoute(); return r && r.stage ? r.stage : null; }
+  var hooks = {};
+  /* učitavanje deonice sa servera kao rute (A i B se ne mogu pomerati) */
+  function loadStage(st) {
+    var c = st.coords;
+    state.wps = [{ lat: c[0][0], lng: c[0][1] }, { lat: c[c.length - 1][0], lng: c[c.length - 1][1] }];
+    state.routes = [{ distance: st.length_m, coords: c, steps: [], stage: { id: st.id, name: st.name, kind: st.kind, target_kmh: st.target_kmh, target_ms: st.target_ms, length_m: st.length_m } }];
+    state.sel = 0; state.splits = []; state.mode = null; state.routeName = st.name;
+    showRoute(true);
+  }
+
+  function wpIcon(cls, label) {
+    return Lf.divIcon({ className: '', html: '<div class="wp ' + cls + '">' + label + '</div>', iconSize: [30, 30], iconAnchor: [15, 15] });
+  }
+  function drawWaypoints() {
+    state.markers.forEach(function (m) { map.removeLayer(m); });
+    var n = state.wps.length, r = curRoute(), fixed = !!(r && (r.recorded || r.stage));
+    state.markers = state.wps.map(function (p, i) {
+      var cls = i === 0 ? 'a' : (i === n - 1 && n > 1 ? 'b' : 'v');
+      var label = i === 0 ? 'A' : (cls === 'b' ? 'B' : String(i));
+      var m = Lf.marker([p.lat, p.lng], { icon: wpIcon(cls, label), draggable: !fixed, autoPan: true }).addTo(map);
+      m.on('dragend', function () { var ll = m.getLatLng(); state.wps[i] = { lat: ll.lat, lng: ll.lng }; drawWaypoints(); route(); });
+      m.on('click', function () { if (!fixed && i > 0 && i < n - 1) { state.wps.splice(i, 1); drawWaypoints(); route(); } });
+      return m;
+    });
+  }
+
+  function setMode(m) { state.mode = state.mode === m ? null : m; updateHint(); }
+
+  function updateHint() {
+    var h = $('hint');
+    if (state.mode === 'via') h.textContent = T('tapVia');
+    else if (state.mode === 'hazard') h.textContent = T('tapHazard');
+    else if (state.mode === 'split') h.textContent = T('tapSplit');
+    else if (state.wps.length === 0) h.textContent = T('tapA');
+    else if (state.wps.length === 1) h.textContent = T('tapB');
+    else if (state.loading) h.textContent = T('routing');
+    else if (!state.routes.length) h.textContent = T('routeErr');
+    else if (curRoute() && curRoute().stage) h.textContent = T('stageMode') + ': ' + curRoute().stage.name;
+    else if (curRoute() && curRoute().recorded) h.textContent = T('recorded');
+    else h.textContent = T('dragHint');
+    [['btnVia', 'via', 'addVia'], ['btnHazard', 'hazard', 'addHazard'], ['btnSplit', 'split', 'addSplit']].forEach(function (b) {
+      var on = state.mode === b[1];
+      $(b[0]).classList.toggle('on', on);
+      $(b[0]).textContent = on ? (b[1] === 'split' ? '✓ ' + T('close') : T('cancel')) : T(b[2]);
+    });
+    var rec = curRoute() && (curRoute().recorded || curRoute().stage);
+    $('btnVia').disabled = !!rec;
+    $('btnRecord').hidden = state.wps.length >= 2;
+    sheetHeight();
+  }
+
+  function sheetHeight() {
+    requestAnimationFrame(function () {
+      var b = document.body.classList;
+      var el = b.contains('driving') ? $('driveBar') : (b.contains('recording') ? $('recBar') : $('plan'));
+      document.documentElement.style.setProperty('--sheet-h', el.offsetHeight + 'px');
+    });
+  }
+
+  map.on('click', function (e) { mapTap(e.latlng.lat, e.latlng.lng); });
+  map.on('contextmenu', function (e) { if (state.wps.length >= 2 && !(curRoute() && (curRoute().recorded || curRoute().stage))) insertVia(e.latlng.lat, e.latlng.lng); });
+
+  function mapTap(lat, lng) {
+    if (document.body.classList.contains('driving') || document.body.classList.contains('recording')) return;
+    $('results').hidden = true;
+    if (state.mode === 'hazard' || state.mode === 'split') {
+      var loc = Pacenotes.locate(state.result.route, lat, lng);
+      if (loc.dist > 60) { toast(T('notOnRoute')); return; }
+      if (state.mode === 'hazard') { state.mode = null; updateHint(); openNoteEditor(null, loc.s); }
+      else { state.splits.push(Math.round(loc.s)); state.splits.sort(function (a, b) { return a - b; }); drawSplits(); }
+      return;
+    }
+    if (state.wps.length < 2) {
+      state.wps.push({ lat: lat, lng: lng });
+      drawWaypoints(); updateHint();
+      if (state.wps.length === 2) route();
+    } else if (state.mode === 'via') {
+      insertVia(lat, lng); state.mode = null; updateHint();
+    }
+  }
+
+  // prolazna tačka se ubacuje na mesto po redosledu duž trenutne rute
+  function insertVia(lat, lng) {
+    var pos = state.wps.length - 1;
+    if (state.result) {
+      var s = Pacenotes.locate(state.result.route, lat, lng).s;
+      pos = 1;
+      for (var i = 1; i < state.wps.length - 1; i++) {
+        if (Pacenotes.locate(state.result.route, state.wps[i].lat, state.wps[i].lng).s < s) pos = i + 1;
+      }
+    }
+    state.wps.splice(pos, 0, { lat: lat, lng: lng });
+    drawWaypoints(); route();
+  }
+
+  function setPoint(which, lat, lng) {
+    if (curRoute() && (curRoute().recorded || curRoute().stage)) { state.wps = []; state.routes = []; state.result = null; }
+    if (which === 'A') { if (state.wps.length) state.wps[0] = { lat: lat, lng: lng }; else state.wps.push({ lat: lat, lng: lng }); }
+    else {
+      if (state.wps.length === 0) { toast(T('tapA')); return; }
+      if (state.wps.length === 1) state.wps.push({ lat: lat, lng: lng }); else state.wps[state.wps.length - 1] = { lat: lat, lng: lng };
+    }
+    drawWaypoints(); updateHint();
+    if (state.wps.length >= 2) route(); else map.setView([lat, lng], 15);
+  }
+
+  /* ================= rutiranje ================= */
+  var routeSeq = 0;
+  function route() {
+    if (state.wps.length < 2) return;
+    var seq = ++routeSeq;
+    var wasEdited = curRoute() && curRoute().edited;
+    state.routeName = null;
+    state.loading = true; updateHint();
+    var coords = state.wps.map(function (p) { return p.lng.toFixed(6) + ',' + p.lat.toFixed(6); }).join(';');
+    var url = OSRM + coords + '?overview=full&geometries=geojson&steps=true' + (state.wps.length === 2 ? '&alternatives=3' : '');
+    fetch(url).then(function (r) { return r.json(); }).then(function (j) {
+      if (seq !== routeSeq) return;
+      state.loading = false;
+      if (j.code !== 'Ok' || !j.routes || !j.routes.length) throw new Error(j.code);
+      state.routes = j.routes.map(slimRoute);
+      state.sel = 0; state.splits = [];
+      if (wasEdited) toast(T('editsReset'), 4000);
+      showRoute(true);
+    }).catch(function () {
+      if (seq !== routeSeq) return;
+      state.loading = false; state.routes = []; state.result = null;
+      state.layers.clearLayers(); state.altLayers.clearLayers(); state.splitLayer.clearLayers();
+      $('routeInfo').hidden = true; updateHint();
+    });
+  }
+
+  function slimRoute(r) {
+    var steps = [];
+    (r.legs || []).forEach(function (leg) {
+      (leg.steps || []).forEach(function (st) {
+        steps.push({ distance: st.distance, maneuver: { location: st.maneuver.location, type: st.maneuver.type, modifier: st.maneuver.modifier, exit: st.maneuver.exit } });
+      });
+    });
+    return { distance: r.distance, coords: r.geometry.coordinates.map(function (c) { return [c[1], c[0]]; }), steps: steps };
+  }
+
+  function analyzeRoute(r) {
+    if (!r._res) {
+      var opt = { step: S.precision, maxRadius: S.maxRadius };
+      if (r.recorded) { opt.minAngle = 22; opt.minAngleFlat = 40; opt.halfWin = 4; }
+      r._res = Pacenotes.analyze(r.coords, opt);
+      Pacenotes.addManeuvers(r._res, r.steps || []);
+      if (r.notes) { r._res.notes = clone(r.notes); r.edited = true; }
+    }
+    return r._res;
+  }
+
+  function showRoute(fit) {
+    var r = curRoute(); if (!r) return;
+    state.result = analyzeRoute(r);
+    drawWaypoints();
+    drawRouteLayers();
+    if (fit) map.fitBounds(Lf.latLngBounds(r.coords), { paddingTopLeft: [20, 80], paddingBottomRight: [20, ($('plan').offsetHeight || 200) + 20] });
+    $('routeInfo').hidden = false;
+    renderAlts(); renderNotesList(); updateHint(); applyMapStyle();
+  }
+
+  function noteColor(n) {
+    if (n.type === 'roundabout') return SEV_COLOR.R;
+    if (n.type === 'hazard') return SEV_COLOR.H;
+    return SEV_COLOR[n.sev] || '#fff';
+  }
+
+  function drawRouteLayers() {
+    state.layers.clearLayers(); state.altLayers.clearLayers();
+    var r = curRoute(); if (!r) return;
+    state.routes.forEach(function (alt, i) {
+      if (i === state.sel) return;
+      var pl = Lf.polyline(alt.coords, { color: '#8a93a3', weight: 6, opacity: 0.7 }).addTo(state.altLayers);
+      pl.on('click', function (e) { Lf.DomEvent.stop(e); selectAlt(i); });
+    });
+    Lf.polyline(r.coords, { color: '#0d0f12', weight: 10, opacity: 0.85, interactive: false }).addTo(state.layers);
+    Lf.polyline(r.coords, { color: '#dfe3ea', weight: 5, opacity: 0.95, interactive: false }).addTo(state.layers);
+    var res = state.result;
+    res.notes.forEach(function (n, idx) {
+      var a = Math.floor(n.s0 / res.route.step), b = Math.ceil(n.s1 / res.route.step);
+      if (n.type === 'hazard') { a = Math.floor((n.s0 - 6) / res.route.step); b = Math.ceil((n.s0 + 6) / res.route.step); }
+      var pts = [];
+      for (var i = Math.max(0, a); i <= Math.min(res.route.n - 1, b); i++) pts.push(res.route.latlng(i));
+      if (pts.length < 2) { var p = Pacenotes.pointAt(res.route, n.sApex); pts = [p, p]; }
+      var pl = Lf.polyline(pts, { color: noteColor(n), weight: n.type === 'hazard' ? 11 : 7, opacity: 1 }).addTo(state.layers);
+      pl.bindPopup('<b>' + esc(I18N.noteText(n, S.lang, S.notation)) + '</b>' +
+        (n.radius && !n.edited ? '<br>R ≈ ' + n.radius + ' m · ' + n.angle + '°' : '') +
+        '<br><button class="pedit" data-i="' + idx + '">' + esc(T('editNote')) + '</button>');
+    });
+    drawSplits();
+  }
+  map.getContainer().addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('.pedit');
+    if (b) { map.closePopup(); openNoteEditor(+b.dataset.i); }
+  });
+
+  function selectAlt(i) { state.sel = i; state.splits = []; showRoute(false); }
+
+  function renderAlts() {
+    var box = $('alts');
+    if (state.routes.length < 2) { box.innerHTML = ''; box.hidden = true; return; }
+    box.hidden = false;
+    box.innerHTML = state.routes.map(function (r, i) {
+      var res = analyzeRoute(r);
+      return '<button class="chip' + (i === state.sel ? ' sel' : '') + '" data-i="' + i + '"><b>' + esc(T('alt')) + ' ' + (i + 1) + '</b>' +
+        (r.distance / 1000).toFixed(1) + ' ' + esc(T('km')) + ' · ' + res.notes.length + ' ' + esc(T('curves')) + '</button>';
+    }).join('');
+  }
+  $('alts').addEventListener('click', function (e) { var b = e.target.closest('.chip'); if (b) selectAlt(+b.dataset.i); });
+
+  function renderNotesList() {
+    var res = state.result; if (!res) return;
+    $('notesCount').textContent = '(' + res.notes.length + ')';
+    $('notesList').innerHTML = res.notes.map(function (n, i) {
+      var cls = n.type === 'roundabout' ? 'sevR' : (n.type === 'hazard' ? 'sevH' : 'sev' + n.sev);
+      return '<li class="' + cls + '"><button class="nb" data-i="' + i + '">' + esc(I18N.noteText(n, S.lang, S.notation)) + '</button> <small>' +
+        (n.s0 / 1000).toFixed(2) + ' km' + (n.edited ? ' · ' + esc(T('edited')) : '') + '</small></li>';
+    }).join('');
+  }
+  $('notesList').addEventListener('click', function (e) { var b = e.target.closest('.nb'); if (b) openNoteEditor(+b.dataset.i); });
+
+  /* ================= međuvremena ================= */
+  function splitPoints() {
+    if (!state.result) return [];
+    var len = state.result.route.length;
+    if (state.splits.length) return state.splits.filter(function (s) { return s > 20 && s < len - 20; });
+    return S.autoSplit && len > 400 ? [Math.round(len / 2)] : [];
+  }
+  function splitKey() { return splitPoints().map(function (s) { return Math.round(s / 10); }).join(','); }
+  function drawSplits() {
+    state.splitLayer.clearLayers();
+    if (!state.result) return;
+    splitPoints().forEach(function (s, i) {
+      var p = Pacenotes.pointAt(state.result.route, s);
+      var auto = !state.splits.length;
+      var m = Lf.marker(p, { icon: Lf.divIcon({ className: '', html: '<div class="wp m' + (auto ? ' auto' : '') + '">M' + (i + 1) + '</div>', iconSize: [30, 30], iconAnchor: [15, 15] }) }).addTo(state.splitLayer);
+      m.on('click', function () { if (!auto) { state.splits.splice(state.splits.indexOf(s), 1); drawSplits(); } });
+    });
+  }
+
+  /* ================= izmena beleški ================= */
+  var editIdx = null, editNew = null;
+  function typeOptions(n) {
+    if (n && (n.type === 'roundabout' || n.type === 'keep')) {
+      return '<option value="fixed">' + esc(I18N.noteText(n, S.lang, S.notation)) + '</option>';
+    }
+    var c = [6, 5, 4, 3, 2].map(function (s) { return '<option value="s' + s + '">' + s + ' · ' + esc(L().sev[s]) + '</option>'; }).join('') +
+      '<option value="hairpin">1 · ' + esc(W('hairpin')) + '</option><option value="square">' + esc(W('square')) + '</option>';
+    var h = I18N.HAZARDS.map(function (k) { return '<option value="hz_' + k + '">' + esc(L().hz[k]) + '</option>'; }).join('') +
+      '<option value="custom">' + esc(T('custom')) + '</option>';
+    return '<optgroup label="' + esc(T('curveType')) + '">' + c + '</optgroup><optgroup label="' + esc(T('hazardType')) + '">' + h + '</optgroup>';
+  }
+  function noteTypeValue(n) {
+    if (n.type === 'roundabout' || n.type === 'keep') return 'fixed';
+    if (n.type === 'hazard') return n.hazard === 'custom' ? 'custom' : 'hz_' + n.hazard;
+    if (n.kind === 'hairpin' || n.kind === 'square') return n.kind;
+    return 's' + n.sev;
+  }
+  function openNoteEditor(idx, sNew) {
+    var notes = state.result.notes;
+    editIdx = idx; editNew = null;
+    var n = idx != null ? notes[idx] : (editNew = { type: 'hazard', hazard: 'pothole', s0: sNew, s1: sNew + 5, sApex: sNew, dir: 'R', angle: 0, radius: 0 });
+    $('noteTitle').textContent = idx != null ? T('editNote') : T('newNote');
+    $('neType').innerHTML = typeOptions(n);
+    $('neType').value = noteTypeValue(n);
+    $('neType').disabled = n.type === 'roundabout' || n.type === 'keep';
+    $('neDir').value = n.dir || 'R';
+    $('neLong').checked = !!n.long; $('neTightens').checked = !!n.tightens; $('neOpens').checked = !!n.opens; $('neCaution').checked = !!n.caution;
+    $('neLongL').textContent = W('long'); $('neTightensL').textContent = W('tightens'); $('neOpensL').textContent = W('opens'); $('neCautionL').textContent = W('caution');
+    $('neText').value = n.text || '';
+    $('neDelete').hidden = idx == null;
+    noteFormUI();
+    $('dlgNote').showModal();
+  }
+  function readNoteForm(base) {
+    var n = Object.assign({}, base), v = $('neType').value;
+    if (v === 'fixed') return n;
+    if (/^s\d$/.test(v) || v === 'hairpin' || v === 'square') {
+      delete n.type; delete n.hazard; delete n.text;
+      n.kind = v === 'hairpin' ? 'hairpin' : (v === 'square' ? 'square' : 'curve');
+      n.sev = v === 'hairpin' ? 1 : (v === 'square' ? 2 : +v[1]);
+      n.dir = $('neDir').value;
+      var curve = n.kind === 'curve';
+      n.long = curve && $('neLong').checked; n.tightens = curve && $('neTightens').checked; n.opens = curve && $('neOpens').checked;
+      n.caution = $('neCaution').checked; n.lockCaution = true;
+      if (n.s1 - n.s0 < 10) n.s1 = n.s0 + 10;
+    } else {
+      n.type = 'hazard'; n.kind = 'hazard'; delete n.sev; n.junction = false; n.long = n.tightens = n.opens = n.caution = false; n.lockCaution = true;
+      n.hazard = v === 'custom' ? 'custom' : v.slice(3);
+      n.text = v === 'custom' ? $('neText').value.trim() : undefined;
+      n.s1 = n.s0 + 5;
+    }
+    n.edited = true;
+    return n;
+  }
+  function noteFormUI() {
+    var v = $('neType').value, curve = /^s\d$/.test(v) || v === 'hairpin' || v === 'square';
+    $('neCurve').hidden = !curve;
+    document.querySelectorAll('#neCurve .checks label').forEach(function (l, i) { l.hidden = i < 3 && !/^s\d$/.test(v); });
+    $('neTextBox').hidden = v !== 'custom';
+    var base = editIdx != null ? state.result.notes[editIdx] : editNew;
+    $('nePreview').textContent = '“' + I18N.noteText(readNoteForm(base), S.lang, S.notation) + '”';
+  }
+  ['neType', 'neDir', 'neLong', 'neTightens', 'neOpens', 'neCaution', 'neText'].forEach(function (id) {
+    $(id).addEventListener(id === 'neText' ? 'input' : 'change', noteFormUI);
+  });
+  $('nePreview').addEventListener('click', function () {
+    var base = editIdx != null ? state.result.notes[editIdx] : editNew;
+    Voice.audio(); sayTokens(I18N.callTokens(150, [readNoteForm(base)], S.lang, S.notation), true);
+  });
+  $('neDelete').onclick = function () {
+    if (editIdx == null) return;
+    state.result.notes.splice(editIdx, 1);
+    afterNoteEdit(); $('dlgNote').close('deleted');
+  };
+  $('dlgNote').addEventListener('close', function () {
+    if ($('dlgNote').returnValue !== 'ok') return;
+    var notes = state.result.notes;
+    if (editIdx != null) notes[editIdx] = readNoteForm(notes[editIdx]);
+    else { var n = readNoteForm(editNew); if (n.type !== 'hazard' || n.hazard !== 'custom' || n.text) notes.push(n); }
+    afterNoteEdit();
+  });
+  function afterNoteEdit() {
+    Pacenotes.finishNotes(state.result.notes);
+    curRoute().edited = true;
+    drawRouteLayers(); renderNotesList(); renderAlts();
+  }
+
+  /* ================= pretraga ================= */
+  // na uskom ekranu polje za pretragu se otvara dodirom na lupu
+  $('q').addEventListener('blur', function () { if (!this.value.trim()) setTimeout(function () { $('searchForm').classList.remove('open'); }, 150); });
+  $('searchForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (getComputedStyle($('q')).display === 'none') { $('searchForm').classList.add('open'); $('q').focus(); return; }
+    var q = $('q').value.trim(); if (!q) return;
+    $('q').blur();
+    var c = map.getCenter();
+    var url = NOMINATIM + '?format=jsonv2&limit=6&accept-language=' + S.lang + '&q=' + encodeURIComponent(q) +
+      '&viewbox=' + [c.lng - 2, c.lat + 2, c.lng + 2, c.lat - 2].join(',');
+    fetch(url).then(function (r) { return r.json(); }).then(function (list) {
+      var ul = $('results');
+      if (!list.length) { ul.innerHTML = '<li><span>' + esc(T('noResults')) + '</span></li>'; ul.hidden = false; return; }
+      ul.innerHTML = list.map(function (p, i) {
+        return '<li><span>' + esc(p.display_name) + '</span><button data-w="A" data-i="' + i + '">' + esc(T('setA')) + '</button><button data-w="B" data-i="' + i + '">' + esc(T('setB')) + '</button></li>';
+      }).join('');
+      ul.hidden = false;
+      ul.onclick = function (ev) {
+        var b = ev.target.closest('button'); if (!b) return;
+        var p = list[+b.dataset.i]; ul.hidden = true;
+        setPoint(b.dataset.w, +p.lat, +p.lon);
+      };
+    }).catch(function () { toast(T('noResults')); });
+  });
+
+  /* ================= dugmad za planiranje ================= */
+  $('btnVia').onclick = function () { setMode('via'); };
+  $('btnHazard').onclick = function () { setMode('hazard'); };
+  $('btnSplit').onclick = function () { setMode('split'); }; // prvo ručno međuvreme zamenjuje automatsko
+  $('btnClear').onclick = function () {
+    state.wps = []; state.routes = []; state.result = null; state.mode = null; state.splits = [];
+    drawWaypoints(); state.layers.clearLayers(); state.altLayers.clearLayers(); state.splitLayer.clearLayers();
+    $('routeInfo').hidden = true; updateHint(); applyMapStyle();
+  };
+  $('btnLocate').onclick = function () {
+    if (!navigator.geolocation) { toast(T('gpsErr')); return; }
+    navigator.geolocation.getCurrentPosition(function (p) {
+      var lat = p.coords.latitude, lng = p.coords.longitude;
+      showMe(lat, lng); map.setView([lat, lng], 15);
+      if (state.wps.length === 0) setPoint('A', lat, lng);
+    }, function () { toast(T('gpsErr')); }, { enableHighAccuracy: true, timeout: 15000 });
+  };
+  var me = null;
+  function showMe(lat, lng) {
+    if (!me) me = Lf.marker([lat, lng], { icon: Lf.divIcon({ className: '', html: '<div class="me"></div>', iconSize: [22, 22], iconAnchor: [11, 11] }), interactive: false, zIndexOffset: 1000 }).addTo(map);
+    else me.setLatLng([lat, lng]);
+  }
+
+  /* ================= čuvanje ruta ================= */
+  $('btnSave').onclick = function () { if (state.routes.length) { $('routeName').value = ''; $('dlgName').showModal(); } };
+  $('dlgName').addEventListener('close', function () {
+    if ($('dlgName').returnValue !== 'ok') return;
+    var name = $('routeName').value.trim() || new Date().toLocaleString(S.lang);
+    state.routeName = name;
+    var r = curRoute(), list = store('routes') || [];
+    list.unshift({ id: Date.now(), name: name, wps: state.wps, splits: state.splits,
+      route: { distance: r.distance, coords: r.coords, steps: r.steps, recorded: !!r.recorded, stage: r.stage || null, notes: r.edited ? state.result.notes : null } });
+    try { store('routes', list); toast(T('savedOk')); } catch (e) { toast('!'); }
+  });
+  $('btnSaved').onclick = function () { renderSaved(); $('dlgSaved').showModal(); };
+  function renderSaved() {
+    var list = store('routes') || [];
+    $('savedList').innerHTML = list.length ? list.map(function (r) {
+      return '<li><span>' + esc(r.name) + '<small>' + (r.route.distance / 1000).toFixed(1) + ' km' + (r.route.recorded ? ' · ' + esc(T('recorded')) : '') + '</small></span>' +
+        '<button type="button" class="primary" data-load="' + r.id + '">' + esc(T('load')) + '</button>' +
+        '<button type="button" class="ghost" data-del="' + r.id + '">' + esc(T('del')) + '</button></li>';
+    }).join('') : '<li><span>' + esc(T('noSaved')) + '</span></li>';
+  }
+  $('savedList').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    var list = store('routes') || [];
+    if (b.dataset.del) { store('routes', list.filter(function (r) { return String(r.id) !== b.dataset.del; })); renderSaved(); return; }
+    var r = list.find(function (x) { return String(x.id) === b.dataset.load; });
+    if (!r) return;
+    $('dlgSaved').close();
+    state.wps = r.wps; state.routes = [clone(r.route)]; state.sel = 0; state.mode = null; state.splits = r.splits || []; state.routeName = r.name;
+    if (!state.routes[0].notes) delete state.routes[0].notes;
+    if (!state.routes[0].stage) delete state.routes[0].stage;
+    showRoute(true);
+  });
+
+  /* ================= istorija vožnji ================= */
+  function routeKey() {
+    var w = state.wps; if (w.length < 2 || !state.result) return null;
+    var a = w[0], b = w[w.length - 1];
+    return [a.lat.toFixed(3), a.lng.toFixed(3), b.lat.toFixed(3), b.lng.toFixed(3), Math.round(state.result.route.length / 100)].join('|');
+  }
+  function runs() { var k = routeKey(), all = store('times') || {}; return k ? (all[k] || []) : []; }
+  function bestRun(sameSplits) {
+    var key = splitKey(), best = null;
+    runs().forEach(function (r) {
+      if (sameSplits && (r.splitKey !== key || !r.splits || !r.splits.length)) return;
+      if (!best || r.t < best.t) best = r;
+    });
+    return best;
+  }
+  function saveRun(run) {
+    var k = routeKey(); if (!k) return false;
+    var all = store('times') || {}, prev = bestRun(false);
+    (all[k] = all[k] || []).push(run);
+    var names = store('timeNames') || {};
+    names[k] = state.routeName || names[k] || ((state.result.route.length / 1000).toFixed(1) + ' km');
+    try { store('timeNames', names); } catch (e) {}
+    all[k] = all[k].slice(-100);
+    try { store('times', all); } catch (e) {}
+    return !prev || run.t < prev.t;
+  }
+  $('btnHistory').onclick = function () { renderHistory(); $('dlgHist').showModal(); };
+  function renderHistory() {
+    var list = runs().slice().reverse(), best = bestRun(false), len = state.result ? state.result.route.length : 0;
+    $('histList').innerHTML = list.length ? list.map(function (r) {
+      var d = new Date(r.d), avg = len ? (len / (r.t / 1000) * 3.6).toFixed(1) : '';
+      var sp = (r.splits || []).map(function (x, i) { return 'M' + (i + 1) + ' ' + fmtTime(x); }).join(' · ');
+      return '<li' + (best && r === best ? ' class="best"' : '') + '><b>' + fmtTime(r.t) + '</b>' + (best && r.d === best.d ? ' ★' : '') +
+        '<small>' + esc(d.toLocaleDateString(S.lang)) + ' ' + esc(d.toLocaleTimeString(S.lang, { hour: '2-digit', minute: '2-digit' })) +
+        ' · ' + esc(T('avg')) + ' ' + avg + ' km/h' + (r.jump ? ' · ' + esc(T('jumpTag')) : '') + (sp ? '<br>' + esc(sp) : '') + '</small></li>';
+    }).join('') : '<li><small>' + esc(T('noRuns')) + '</small></li>';
+  }
+  $('btnClearHist').onclick = function () {
+    var k = routeKey(), all = store('times') || {}; if (k) { delete all[k]; store('times', all); } renderHistory();
+  };
+
+  /* ================= podešavanja (stranica) ================= */
+  function setLang(l) {
+    S.lang = l; saveSettings(); voiceWarned = false;
+    Voice.loadLang(S.lang).then(refreshVoiceCount);
+    applyLang(); fillVoiceSelect(); renderLangLists(); buildSettingRows(); syncSettingsUI();
+    if (hooks.onLang) hooks.onLang();
+    sayText(W('ready'), true);
+  }
+  function langButtons() {
+    return Object.keys(I18N.LANGS).map(function (k) {
+      return '<button type="button" data-l="' + k + '"' + (k === S.lang ? ' class="sel"' : '') + '>' + esc(I18N.LANGS[k].name) + '</button>';
+    }).join('');
+  }
+  function renderLangLists() { $('langList').innerHTML = langButtons(); $('langList2').innerHTML = langButtons(); }
+  function openLang() { renderLangLists(); $('dlgLang').showModal(); }
+  $('langList').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    $('dlgLang').close(); setLang(b.dataset.l);
+  });
+  $('langList2').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) setLang(b.dataset.l); });
+  $('btnLang').onclick = openLang;
+
+  function fillVoiceSelect() {
+    var sel = $('setVoice'), list = Voice.listVoices(S.lang);
+    sel.innerHTML = '<option value="auto">' + esc(T('voiceAuto')) + '</option>' +
+      list.map(function (v) { return '<option value="' + esc(v.name) + '">' + esc(v.name) + (v.localService ? '' : ' ☁') + '</option>'; }).join('') +
+      '<option value="mine">' + esc(T('voiceMine')) + '</option>';
+    sel.value = S.voiceName;
+    if (sel.value !== S.voiceName) sel.value = 'auto';
+  }
+  function refreshVoiceCount() {
+    var total = 0; I18N.recordList(S.lang).forEach(function (g) { total += g.items.length; });
+    var have = total - Voice.missing(S.lang);
+    $('myVoiceCount').textContent = have + '/' + total;
+    $('vcCount').textContent = have + '/' + total + ' ' + T('recordedCount');
+  }
+
+  /* redovi "Udobna brzina po jačini" i "Najava krivina" */
+  var ARROW = '<svg viewBox="0 0 24 24"><path d="M7 21v-6a8 8 0 0 1 8-8h3"/><path d="M15 3l4 4-4 4"/></svg>';
+  function buildSettingRows() {
+    $('comfortRows').innerHTML = [1, 2, 3, 4, 5, 6].map(function (sev) {
+      return '<div class="sevrow"><div class="sevbox" style="border-color:' + SEV_COLOR[sev] + '">' + ARROW + '<i>' + sev + '</i></div>' +
+        '<div class="slrow flat"><div class="slhead"><b id="cmf' + sev + '"></b></div>' +
+        '<small>' + esc(T('comfortD').replace('{n}', sev)) + ' · ' + esc(sev === 1 ? W('hairpin') : L().sev[sev]) + '</small>' +
+        '<input type="range" min="15" max="220" step="5" data-comfort="' + sev + '"></div></div>';
+    }).join('');
+    $('leadRows').innerHTML = LEAD_BANDS.map(function (a, i) {
+      var b = LEAD_BANDS[i + 1];
+      var lbl = i === 0 ? T('below').replace('{a}', b) : (b ? T('range').replace('{a}', a).replace('{b}', b) : T('above').replace('{a}', a));
+      return '<div class="slrow"><div class="slhead"><b>' + esc(lbl) + '</b><span class="badge" id="ldv' + i + '"></span></div>' +
+        '<small id="ldd' + i + '"></small><input type="range" min="20" max="400" step="5" data-lead="' + i + '"></div>';
+    }).join('');
+  }
+  $('comfortRows').addEventListener('input', function (e) {
+    var sev = e.target.dataset.comfort; if (!sev) return;
+    S.comfort[sev] = +e.target.value; saveSettings(); syncSettingsUI();
+  });
+  $('leadRows').addEventListener('input', function (e) {
+    var i = e.target.dataset.lead; if (i == null) return;
+    S.leadTable[i] = +e.target.value; saveSettings(); syncSettingsUI();
+  });
+
+  var setFields = Array.prototype.slice.call(document.querySelectorAll('[data-set]'));
+  function syncSettingsUI() {
+    fillVoiceSelect();
+    setFields.forEach(function (el) {
+      var k = el.dataset.set;
+      if (el.type === 'checkbox') el.checked = !!S[k]; else el.value = S[k];
+    });
+    $('rateVal').textContent = (+S.rate).toFixed(2) + '×';
+    $('pitchVal').textContent = (+S.pitch).toFixed(2);
+    $('volVal').textContent = Math.round(S.volume * 100) + '%';
+    $('precVal').textContent = (+S.precision).toFixed(1) + ' m';
+    $('radVal').textContent = S.maxRadius + ' m';
+    $('tolVal').textContent = '+' + S.warnTol + ' km/h';
+    $('langName').textContent = L().name;
+    document.querySelectorAll('[data-comfort]').forEach(function (el) {
+      var v = S.comfort[el.dataset.comfort]; el.value = v; $('cmf' + el.dataset.comfort).textContent = v + ' km/h';
+    });
+    document.querySelectorAll('[data-lead]').forEach(function (el) {
+      var i = +el.dataset.lead, v = S.leadTable[i]; el.value = v;
+      $('ldv' + i).textContent = v + ' m'; $('ldd' + i).textContent = T('leadD').replace('{n}', v);
+    });
+    document.querySelectorAll('.srow.sub').forEach(function (l) {
+      var inp = l.querySelector('input');
+      var off = !S.timer || (inp.dataset.set === 'autoCountdown' && !S.countdown);
+      inp.disabled = off; l.classList.toggle('dis', off);
+    });
+    $('simSpeed').value = String(S.sim);
+    refreshVoiceCount();
+  }
+  function reanalyze() {
+    state.routes.forEach(function (r) { if (!r.edited) delete r._res; });
+    if (state.result) showRoute(false);
+  }
+  var reTimer = null;
+  setFields.forEach(function (el) {
+    el.addEventListener(el.type === 'range' ? 'input' : 'change', function () {
+      var k = el.dataset.set;
+      S[k] = el.type === 'checkbox' ? el.checked : (el.type === 'range' ? +el.value : el.value);
+      saveSettings(); syncSettingsUI();
+      if (k === 'notation' && state.result) { drawRouteLayers(); renderNotesList(); }
+      if (k === 'autoSplit') drawSplits();
+      if (k === 'precision' || k === 'maxRadius') { clearTimeout(reTimer); reTimer = setTimeout(reanalyze, 300); }
+      if (k === 'darkMap' || k === 'perfMode') applyMapStyle();
+      if (k === 'voiceName' && S.voiceName === 'mine') {
+        var m = Voice.missing(S.lang); if (m) toast(T('missingClips').replace('{n}', m), 5000);
+      }
+    });
+  });
+  document.querySelectorAll('[data-reset]').forEach(function (b) {
+    b.onclick = function () {
+      var w = b.dataset.reset;
+      if (w === 'curves') { S.precision = DEF.precision; S.maxRadius = DEF.maxRadius; reanalyze(); }
+      if (w === 'comfort') S.comfort = clone(DEF.comfort);
+      if (w === 'lead') S.leadTable = clone(DEF.leadTable);
+      saveSettings(); syncSettingsUI();
+    };
+  });
+  $('btnReset').onclick = function () {
+    var lang = S.lang;
+    Object.keys(S).forEach(function (k) { delete S[k]; });
+    Object.assign(S, clone(DEF), { lang: lang });
+    saveSettings(); syncSettingsUI(); applyMapStyle(); reanalyze();
+  };
+  function openPage(id) { $(id).hidden = false; $(id).scrollTop = 0; }
+  document.querySelectorAll('[data-close]').forEach(function (b) { b.onclick = function () { $(b.dataset.close).hidden = true; }; });
+  $('btnSettings').onclick = function () { syncSettingsUI(); cacheInfo(); openPage('settingsPage'); };
+  $('btnTestVoice').onclick = function () {
+    Voice.audio();
+    var demo = [{ dir: 'R', sev: 3, kind: 'curve' }, { dir: 'L', sev: 5, kind: 'curve', long: true }];
+    sayTokens(I18N.callTokens(150, demo, S.lang, S.notation), true);
+  };
+  // mape bez interneta: koliko je sačuvano, i brisanje
+  function cacheInfo() {
+    if (!navigator.storage || !navigator.storage.estimate) { $('cacheSize').textContent = ''; return; }
+    navigator.storage.estimate().then(function (e) {
+      $('cacheSize').textContent = T('cacheSize').replace('{n}', ((e.usage || 0) / 1048576).toFixed(1));
+    }).catch(function () {});
+  }
+  $('btnClearCache').onclick = function () { if (window.caches) caches.delete('suvozac-tiles').then(cacheInfo); };
+
+  /* ================= statistika ================= */
+  function stats() { return Object.assign({ dist: 0, top: 0, timeMs: 0, done: 0, corners: 0, longest: 0 }, store('stats') || {}); }
+  var ST = stats(), stSaveT = 0;
+  function saveStats(force) { var now = Date.now(); if (force || now - stSaveT > 5000) { stSaveT = now; try { store('stats', ST); } catch (e) {} } }
+  function countStats() { return !!drive && (!drive.sim || S.statsSim); }
+  function renderStats() {
+    $('stDist').textContent = (ST.dist / 1000).toFixed(1);
+    $('stTop').textContent = Math.round(ST.top * 3.6);
+    $('stAvg').textContent = ST.timeMs > 0 ? Math.round(ST.dist / (ST.timeMs / 1000) * 3.6) : 0;
+    var min = Math.round(ST.timeMs / 60000);
+    if (min < 60) { $('stTime').textContent = min; $('stTimeU').textContent = T('hMin'); }
+    else { $('stTime').textContent = Math.floor(min / 60) + ':' + String(min % 60).padStart(2, '0'); $('stTimeU').textContent = T('hH'); }
+    $('stDone').textContent = ST.done; $('stCorners').textContent = ST.corners;
+    $('stLong').textContent = (ST.longest / 1000).toFixed(1);
+    $('stEmpty').hidden = ST.dist > 0;
+    // vremena po rutama
+    var all = store('times') || {}, names = store('timeNames') || {};
+    var rows = Object.keys(all).map(function (k) {
+      var list = all[k]; if (!list || !list.length) return null;
+      var best = list.reduce(function (a, b) { return b.t < a.t ? b : a; });
+      var last = list.reduce(function (a, b) { return b.d > a.d ? b : a; });
+      var km = (+k.split('|')[4] / 10).toFixed(1);
+      return { name: names[k] || (km + ' km'), best: best, last: last, n: list.length, km: km };
+    }).filter(Boolean).sort(function (a, b) { return b.last.d - a.last.d; });
+    $('timesList').innerHTML = rows.length ? rows.map(function (r) {
+      var d = new Date(r.last.d);
+      return '<li><div class="rt"><b>' + esc(r.name) + '</b><b>' + fmtTime(r.best.t) + '</b></div><small>' + r.km + ' km · ' + r.n + ' ' + esc(T('runsN')) +
+        ' · ' + esc(d.toLocaleDateString(S.lang)) + '</small></li>';
+    }).join('') : '<li><small>' + esc(T('noTimes')) + '</small></li>';
+  }
+  $('btnStats').onclick = function () { ST = stats(); renderStats(); openPage('statsPage'); };
+  document.querySelectorAll('.tab').forEach(function (t) {
+    t.onclick = function () {
+      document.querySelectorAll('.tab').forEach(function (x) { x.classList.toggle('on', x === t); });
+      $('tabSt').hidden = t.dataset.tab !== 'st'; $('tabTm').hidden = t.dataset.tab !== 'tm';
+    };
+  });
+  $('btnClearStats').onclick = function () { ST = { dist: 0, top: 0, timeMs: 0, done: 0, corners: 0, longest: 0 }; saveStats(true); toast('✓'); };
+
+  /* ---------- snimanje sopstvenog glasa ---------- */
+  $('btnMyVoice').onclick = function () { renderVoiceList(); $('dlgVoice').showModal(); };
+  var recKey = null;
+  function renderVoiceList() {
+    refreshVoiceCount();
+    $('vcList').innerHTML = I18N.recordList(S.lang).map(function (g) {
+      return '<h3>' + esc(T(g.grp)) + '</h3>' + g.items.map(function (it) {
+        var has = Voice.hasClip(S.lang, it.key), on = recKey === it.key;
+        return '<div class="vc' + (has ? ' ok' : '') + '"><span class="vcl">' + esc(it.label) + '</span>' +
+          '<button type="button" class="' + (on ? 'danger' : 'secondary') + '" data-rec="' + it.key + '">' + esc(on ? T('stop') : T('rec')) + '</button>' +
+          '<button type="button" class="ghost" data-play="' + it.key + '"' + (has ? '' : ' disabled') + '>' + esc(T('play')) + '</button></div>';
+      }).join('');
+    }).join('');
+  }
+  $('vcList').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    Voice.audio();
+    if (b.dataset.play) { Voice.playKeys([b.dataset.play]); return; }
+    var key = b.dataset.rec;
+    if (recKey === key) { Voice.stopRecording(); return; }
+    if (Voice.isRecording()) return;
+    recKey = key; renderVoiceList();
+    Voice.startRecording().then(function (blob) {
+      return Voice.saveClip(S.lang, key, blob);
+    }).then(function () {
+      recKey = null; renderVoiceList(); Voice.playKeys([key]);
+    }).catch(function () { recKey = null; renderVoiceList(); toast(T('micErr'), 4000); });
+  });
+  $('dlgVoice').addEventListener('close', function () { if (Voice.isRecording()) Voice.stopRecording(); recKey = null; });
+
+  /* ================= govor ================= */
+  var muted = false, voiceWarned = false;
+  function flash() { $('callCard').classList.add('flash'); setTimeout(function () { $('callCard').classList.remove('flash'); }, 600); }
+  function sayTokens(tokens, force) {
+    flash(); state.last = { tokens: tokens };
+    if (muted && !force) return;
+    Voice.speakTokens(tokens);
+    warnNoVoice();
+  }
+  function sayText(text, force) {
+    flash(); state.last = { text: text };
+    if (muted && !force) return;
+    Voice.speakText(text);
+    warnNoVoice();
+  }
+  function warnNoVoice() {
+    if (!voiceWarned && S.voiceName !== 'mine' && Voice.voicesLoaded() && !Voice.pickVoice(S.lang)) { voiceWarned = true; toast(T('noVoice'), 6000); }
+  }
+
+  /* ---------- zvučni signali ---------- */
+  function beep(freq, dur) {
+    var c = Voice.audio(); if (!S.beeps || muted || !c) return;
+    try {
+      var o = c.createOscillator(), g = c.createGain(), t = c.currentTime;
+      o.type = 'square'; o.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.3 * S.volume, t + 0.01);
+      g.gain.setValueAtTime(0.3 * S.volume, t + dur - 0.05);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + dur + 0.02);
+    } catch (e) {}
+  }
+  function unlockSpeech() {
+    if (!window.speechSynthesis) return;
+    var u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u);
+  }
+
+  /* ================= štoperica ================= */
+  function fmtTime(ms) {
+    var t = Math.max(0, ms) / 1000, h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = t % 60;
+    var ss = (Math.floor(s * 10) / 10).toFixed(1); if (s < 10) ss = '0' + ss;
+    return (h ? h + ':' + (m < 10 ? '0' : '') : '') + m + ':' + ss;
+  }
+  function fmtNum(x) { try { return x.toLocaleString(S.lang, { maximumFractionDigits: 1, minimumFractionDigits: 1 }); } catch (e) { return x.toFixed(1); } }
+  function spokenTime(ms) {
+    var t = ms / 1000, m = Math.floor(t / 60), s = Math.floor((t % 60) * 10) / 10;
+    return (m ? m + ' ' + (m === 1 ? T('min1') : T('min')) + ' ' : '') + fmtNum(s) + ' ' + T('sec');
+  }
+  function fmtDiff(ms) { return (ms < 0 ? '−' : '+') + (Math.abs(ms) / 1000).toFixed(1); }
+
+  function cdShow(big, cls, msg, showBtn) {
+    $('cdBox').hidden = false;
+    var b = $('cdBig'); b.textContent = big || ''; b.className = cls || '';
+    $('cdMsg').textContent = msg || '';
+    $('btnCountdown').hidden = !showBtn;
+  }
+  function cdHide() { $('cdBox').hidden = true; }
+
+  function startCountdown() {
+    var tm = drive && drive.tm; if (!tm || tm.st !== 'start') return;
+    Voice.audio();
+    tm.st = 'cd'; tm.timeouts = [];
+    var seq = [
+      [0, function () { cdShow('READY', 'ready', '', false); sayTokens([{ k: 'cdReady' }], true); beep(440, 0.12); }],
+      [2000, function () { cdShow('3', '', '', false); beep(660, 0.25); sayTokens([{ n: 3 }], true); }],
+      [3000, function () { cdShow('2', '', '', false); beep(660, 0.25); sayTokens([{ n: 2 }], true); }],
+      [4000, function () { cdShow('1', '', '', false); beep(660, 0.25); sayTokens([{ n: 1 }], true); }],
+      [5000, function () { go(false); }]
+    ];
+    seq.forEach(function (st) { tm.timeouts.push(setTimeout(st[1], st[0])); });
+  }
+  function startRun(t0, jump) {
+    var tm = drive.tm;
+    tm.st = 'run'; tm.t0 = t0; tm.jump = jump; tm.splitIdx = 0; tm.splits = [];
+    tm.pts = splitPoints(); tm.key = splitKey(); tm.ref = bestRun(true);
+  }
+  function go(jump) {
+    var tm = drive.tm;
+    (tm.timeouts || []).forEach(clearTimeout); tm.timeouts = [];
+    startRun(performance.now(), jump);
+    if (jump) { cdShow(T('jump'), 'jump', '', false); sayText(T('jump'), true); beep(220, 0.5); }
+    else { cdShow('GO!', 'go', '', false); beep(1046, 0.7); sayTokens([{ k: 'cdGo' }], true); }
+    setTimeout(cdHide, 1500);
+  }
+  function passSplit(now) {
+    var tm = drive.tm, i = tm.splitIdx, t = now - tm.t0;
+    tm.splits.push(t); tm.splitIdx++;
+    var diff = tm.ref && tm.ref.splits && tm.ref.splits[i] != null ? t - tm.ref.splits[i] : null;
+    var row = $('splitRow');
+    row.hidden = false;
+    row.innerHTML = '<span>' + esc(T('splitLbl')) + ' ' + (i + 1) + '</span><b>' + fmtTime(t) + '</b>' +
+      (diff != null ? '<em class="' + (diff < -50 ? 'good' : (diff > 50 ? 'bad' : '')) + '">' + fmtDiff(diff) + '</em>' : '');
+    sheetHeight();
+    var txt = W('split') + ' ' + (i + 1) + ': ' + spokenTime(t);
+    if (diff != null) txt += ', ' + (diff < 0 ? W('minus') : W('plus')) + ' ' + fmtNum(Math.abs(diff) / 1000);
+    sayText(txt);
+  }
+  function finishTimer() {
+    var tm = drive.tm; if (tm.st !== 'run') return;
+    tm.st = 'done'; tm.end = performance.now();
+    var ms = tm.end - tm.t0;
+    var rec = saveRun({ t: Math.round(ms), d: Date.now(), jump: !!tm.jump, splits: tm.splits.map(Math.round), splitKey: tm.key });
+    renderTimer();
+    sayText(W('finish') + '! ' + T('time') + ': ' + spokenTime(ms) + (rec ? '. ' + T('newRecord') : ''), true);
+    if (rec) toast(T('newRecord') + ' ' + fmtTime(ms), 5000);
+    if (hooks.onFinish) hooks.onFinish({ ms: Math.round(ms), jump: !!tm.jump, maxKmh: Math.round(drive.maxSpd * 3.6), sim: drive.sim, stage: drive.stage });
+  }
+  function renderTimer() {
+    var tm = drive && drive.tm; if (!tm) return;
+    var now = tm.st === 'done' ? tm.end : performance.now();
+    $('timerVal').textContent = (tm.st === 'run' || tm.st === 'done') ? fmtTime(now - tm.t0) : '0:00.0';
+    $('timerRow').className = tm.st === 'run' ? 'run' : (tm.st === 'done' ? 'done' : '');
+    var best = bestRun(false);
+    $('timerBest').textContent = tm.st === 'wait' ? T('goToStart') : (best ? T('best') + ' ' + fmtTime(best.t) : '');
+  }
+
+  /* regularnost: koliko kasniš ili žuriš u odnosu na idealan tempo (zadata prosečna brzina) */
+  function regularity(tm, s, now, R) {
+    var v = drive.stage.target_kmh / 3.6;
+    var delta = (now - tm.t0) - s / v * 1000;   // + kasniš, − žuriš (ms)
+    var el = $('regDelta'), abs = Math.abs(delta) / 1000;
+    $('regLbl').textContent = abs < 0.5 ? T('onPace') : (delta > 0 ? T('late') : T('early'));
+    el.textContent = (delta > 0 ? '+' : '−') + abs.toFixed(1) + ' s';
+    el.className = abs < 2 ? 'good' : (abs < 6 ? 'mid' : 'bad');
+    // glasovno na 25 %, 50 % i 75 % deonice
+    tm.regQ = tm.regQ || 0;
+    var q = Math.floor(s / R.length * 4);
+    if (q > tm.regQ && q < 4) {
+      tm.regQ = q;
+      sayText(abs < 0.5 ? T('onPace') : (delta > 0 ? T('late') : T('early')) + ' ' + fmtNum(abs) + ' ' + T('sec'));
+    }
+  }
+
+  function timerStep(s, dist, speed, R) {
+    var tm = drive.tm; if (!tm) return;
+    var now = performance.now();
+    var inStart = s <= 35 && dist <= 40;
+    if (tm.st === 'wait' && inStart) { tm.st = 'start'; tm.sMin = s; tm.still = 0; tm.lastT = now; }
+    if (tm.st === 'start') {
+      tm.sMin = Math.min(tm.sMin, s);
+      var dt = (now - tm.lastT) / 1000; tm.lastT = now;
+      if (S.countdown) {
+        if (speed < 1) tm.still += dt; else tm.still = 0;
+        if (S.autoCountdown) {
+          cdShow(T('atStart'), 'ready', T('holdStill').replace('{n}', Math.max(1, Math.ceil(3 - tm.still))), true);
+          if (tm.still >= 3) startCountdown();
+        } else cdShow(T('atStart'), 'ready', '', true);
+        if (tm.st === 'start' && s > tm.sMin + 25) { startRun(now, false); cdHide(); }
+      } else {
+        cdShow(T('atStart'), 'ready', T('goWhenMove'), false);
+        if (s > tm.sMin + 8) { startRun(now - Math.min(3000, 8 / Math.max(speed, 1) * 1000), false); cdHide(); }
+      }
+    } else if (tm.st === 'cd') {
+      if (s > tm.sMin + 10) go(true);
+    } else if (tm.st === 'run') {
+      if (drive.stage && drive.stage.kind === 'regularity') regularity(tm, s, now, R);
+      while (tm.splitIdx < tm.pts.length && s >= tm.pts[tm.splitIdx]) passSplit(now);
+      if (s >= R.length - 10 && dist <= 40) finishTimer();
+    }
+    renderTimer();
+  }
+
+  /* ================= vožnja ================= */
+  var drive = null;
+  function startDrive(sim) {
+    if (!state.result || !state.result.notes) return;
+    state.mode = null; updateHint();
+    var res = state.result;
+    drive = { sim: sim, s: 0, idx: null, next: 0, done: {}, warned: {}, speed: 0, off: false, finishSaid: false, lastT: 0, lastS: null, userPan: 0,
+      tm: (S.timer || stageOf()) ? { st: 'wait' } : null, maxSpd: 0, stage: stageOf() };
+    document.body.classList.add('driving');
+    $('drive').hidden = false; $('simBox').hidden = !sim; $('gpsMsg').hidden = sim;
+    $('timerRow').hidden = !drive.tm; $('splitRow').hidden = true; cdHide();
+    $('regRow').hidden = !(drive.stage && drive.stage.kind === 'regularity');
+    if (!$('regRow').hidden) { $('regLbl').textContent = T('targetTime'); $('regDelta').textContent = fmtTime(drive.stage.target_ms); $('regDelta').className = ''; $('regTarget').textContent = drive.stage.target_kmh + ' km/h'; }
+    $('gpsMsg').textContent = T('gpsWait');
+    $('timerVal').textContent = '0:00.0'; $('timerRow').className = '';
+    $('simSpeed').value = String(S.sim);
+    applyMapStyle();
+    if (S.perspective) { map.dragging.disable(); map.invalidateSize(false); drive.heading = null; }
+    sheetHeight();
+    if (S.keepAwake) requestWake();
+    Voice.audio();
+    if (S.timer && S.countdown) unlockSpeech(); else sayText(W('ready'), true);
+    if (S.timer) drive.disp = setInterval(renderTimer, 100);
+    if (sim) {
+      drive.s = 0; drive.lastT = performance.now();
+      drive.timer = setInterval(simTick, 200);
+      tick(Pacenotes.pointAt(res.route, 0), 0);
+    } else {
+      if (!navigator.geolocation) { toast(T('gpsErr')); return; }
+      drive.watch = navigator.geolocation.watchPosition(function (p) {
+        $('gpsMsg').hidden = true;
+        var sp = p.coords.speed;
+        tick([p.coords.latitude, p.coords.longitude], (sp != null && !isNaN(sp)) ? sp : null, p.coords.accuracy);
+      }, function () { $('gpsMsg').hidden = false; $('gpsMsg').textContent = T('gpsErr'); },
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+    }
+    map.setZoom(Math.max(map.getZoom(), 16));
+  }
+
+  function waitingAtStart() {
+    var tm = drive.tm;
+    return !!(tm && S.countdown && (tm.st === 'start' || tm.st === 'cd' || tm.st === 'wait'));
+  }
+  function isCurve(n) { return n.type !== 'hazard' && n.type !== 'roundabout' && n.type !== 'keep'; }
+
+  function simTick() {
+    var now = performance.now(), dt = (now - drive.lastT) / 1000; drive.lastT = now;
+    var v = S.sim / 3.6;
+    if (waitingAtStart()) v = 0;
+    // simulacija koči kao vozač: najviše 3 m/s² i kroz krivinu ide brzinom koju krivina dozvoljava
+    var notes = state.result.notes;
+    for (var k = Math.max(0, drive.next - 2); v && k < notes.length && notes[k].s0 - drive.s < 300; k++) {
+      var n = notes[k]; if (!isCurve(n) || n.s1 < drive.s) continue;
+      var vt = comfortSpeed(n), d = Math.max(0, n.s0 - drive.s - v * 0.3);
+      v = Math.min(v, Math.sqrt(vt * vt + 2 * 2.5 * d));
+    }
+    drive.s = Math.min(state.result.route.length, drive.s + v * dt);
+    tick(Pacenotes.pointAt(state.result.route, drive.s), v);
+  }
+
+  function callable(n) {
+    if (S.skipFlat && n.sev === 6 && n.kind === 'curve') return false;
+    if (!S.sayJunctions && (n.type === 'roundabout' || n.type === 'keep' || (n.type === 'junction' && !n.radius))) return false;
+    if (n.type === 'hazard' && n.hazard === 'custom' && !n.text) return false;
+    return true;
+  }
+  function shown(n) { return !S.sayJunctions && n.junction ? Object.assign({}, n, { junction: false }) : n; }
+  function txt(n) { return I18N.noteText(shown(n), S.lang, S.notation); }
+
+  /* upozorenje: da li je brzina prevelika za krivinu ispred */
+  function speedCheck(notes, k0, s) {
+    if (!S.warnOn) return;
+    var v = drive.speed;
+    for (var k = Math.max(0, k0 - 2); k < notes.length && notes[k].s0 - s < 250; k++) {
+      if (notes[k].s1 < s) continue;
+      var n = notes[k];
+      if (!isCurve(n) || drive.warned[k] || ((n.sev || 6) >= 6 && n.kind === 'curve')) continue;
+      var lim = comfortSpeed(n) + S.warnTol / 3.6;          // udobna brzina + dozvoljeno prekoračenje
+      var d = Math.max(1, n.s0 - s);
+      var need = (v * v - lim * lim) / (2 * d);              // potrebno usporenje do ulaska u krivinu
+      var inside = s >= n.s0 && s <= n.s1;
+      if ((v > lim && need > 4) || (inside && v > lim)) {
+        drive.warned[k] = true;
+        beep(880, 0.12); setTimeout(function () { beep(880, 0.12); }, 180);
+        $('callCard').classList.add('warn'); setTimeout(function () { $('callCard').classList.remove('warn'); }, 1500);
+        sayTokens([{ k: 'slow' }]);
+        return;
+      }
+    }
+  }
+
+  /* perspektiva: mapa nagnuta i okrenuta u pravcu vožnje */
+  function perspective(R, s) {
+    var i0 = Math.max(0, Math.round((s - 10) / R.step)), i1 = Math.min(R.n - 1, Math.round((s + 30) / R.step));
+    if (i1 <= i0) return;
+    var h = Math.atan2(R.xs[i1] - R.xs[i0], R.ys[i1] - R.ys[i0]) * 180 / Math.PI; // smer od severa, u stepenima
+    if (drive.heading == null) drive.heading = h;
+    var d = h - drive.heading; while (d > 180) d -= 360; while (d < -180) d += 360;
+    drive.heading += d * 0.5;  // glatko okretanje
+    map.getContainer().style.transform = 'translateY(16vh) perspective(1100px) rotateX(52deg) rotate(' + (-drive.heading).toFixed(1) + 'deg)';
+  }
+
+  function tick(ll, speed, acc) {
+    var res = state.result, R = res.route, notes = res.notes;
+    showMe(ll[0], ll[1]);
+    if (Date.now() - drive.userPan > 8000) map.panTo(ll, { animate: false });
+
+    var loc = Pacenotes.locate(R, ll[0], ll[1], drive.idx);
+    var now = performance.now();
+    if (speed == null) {
+      if (drive.lastS != null && now > drive.lastT) drive.speed = 0.6 * drive.speed + 0.4 * Math.max(0, (loc.s - drive.lastS) / ((now - drive.lastT) / 1000));
+      drive.lastS = loc.s; drive.lastT = now;
+    } else drive.speed = speed;
+    $('spd').textContent = Math.round(drive.speed * 3.6);
+    if (drive.speed < 90) drive.maxSpd = Math.max(drive.maxSpd, drive.speed);
+
+    var offLimit = Math.max(50, (acc || 0) * 1.5);
+    if (loc.dist > offLimit) {
+      if (!drive.off) { drive.off = true; sayTokens([{ k: 'offRoute' }]); }
+      $('callDist').textContent = '—'; $('callText').textContent = W('offRoute'); $('callNext').textContent = '';
+      if (drive.tm) renderTimer();
+      return;
+    }
+    if (drive.off) { drive.off = false; sayTokens([{ k: 'backOn' }]); }
+    drive.idx = loc.i;
+    var s = loc.s;
+    drive.s = drive.sim ? drive.s : s;
+
+    if (drive.tm) timerStep(s, loc.dist, drive.speed, R);
+
+    // statistika (prava vožnja; simulacija samo ako je uključeno)
+    if (countStats()) {
+      var tnow = performance.now();
+      if (drive.stS != null) {
+        var ds = s - drive.stS, dt = (tnow - drive.stT) / 1000;
+        if (ds > 0 && ds < 200) ST.dist += ds;
+        if (drive.speed > 1 && dt < 5) ST.timeMs += dt * 1000;
+        if (drive.speed < 90) ST.top = Math.max(ST.top, drive.speed);
+      }
+      drive.stS = s; drive.stT = tnow;
+      if (!drive.doneCounted && R.length - s < 15 && s > R.length * 0.8) {
+        drive.doneCounted = true; ST.done++; ST.longest = Math.max(ST.longest, R.length); saveStats(true);
+      }
+      saveStats();
+    }
+    $('progBar').style.width = Math.min(100, s / R.length * 100).toFixed(1) + '%';
+    if (S.perspective) perspective(R, s);
+
+    while (drive.next < notes.length && notes[drive.next].s0 < s - 5) drive.next++;
+    var k = drive.next;
+    while (k < notes.length && !callable(notes[k])) k++;
+
+    var lead = leadDist(drive.speed);
+    var n = notes[k];
+    var quiet = drive.tm && S.countdown && (drive.tm.st === 'start' || drive.tm.st === 'cd');
+    if (n && !quiet && !drive.done[k] && n.s0 - s <= lead) {
+      var group = [shown(n)];
+      drive.done[k] = true;
+      var j = k;
+      while (notes[j].into && notes[j + 1] && group.length < 3) {
+        j++;
+        if (!callable(notes[j])) break;
+        group.push(shown(notes[j])); drive.done[j] = true;
+      }
+      sayTokens(I18N.callTokens(S.sayDist ? n.s0 - s : null, group, S.lang, S.notation));
+      if (countStats()) ST.corners += group.filter(isCurve).length;
+    } else if (!quiet) speedCheck(notes, drive.next, s);
+
+    var toEnd = R.length - s;
+    if (!drive.finishSaid && !quiet && toEnd <= lead && (!n || n.s0 > R.length - 10 || drive.done[k])) {
+      drive.finishSaid = true;
+      var ft = [{ k: 'finish' }]; if (S.sayDist) ft.unshift({ n: I18N.roundDist(toEnd), d: 1 });
+      sayTokens(ft);
+    }
+    $('toFinish').textContent = (toEnd / 1000).toFixed(1);
+
+    if (n) {
+      $('callDist').textContent = Math.max(0, Math.round((n.s0 - s) / 10) * 10) + ' m';
+      $('callText').textContent = txt(n);
+      var k2 = k + 1; while (k2 < notes.length && !callable(notes[k2])) k2++;
+      var nn = notes[k2];
+      $('callNext').textContent = nn ? T('then') + ': ' + txt(nn) + ' (+' + Math.round(nn.s0 - n.s0) + ' m)' : '';
+    } else {
+      $('callDist').textContent = Math.round(toEnd) + ' m';
+      $('callText').textContent = W('finish'); $('callNext').textContent = '';
+    }
+    if (toEnd < 3 && drive.sim && !drive.stopping) { drive.stopping = true; clearInterval(drive.timer); drive.timer = null; $('spd').textContent = '0'; }
+    if (drive.tm && drive.tm.st === 'done') {
+      $('callDist').textContent = fmtTime(drive.tm.end - drive.tm.t0);
+      $('callText').textContent = W('finish'); $('callNext').textContent = '';
+    }
+  }
+
+  map.on('dragstart', function () { if (drive) drive.userPan = Date.now(); });
+
+  function stopDrive() {
+    if (!drive) return;
+    if (drive.timer) clearInterval(drive.timer);
+    if (drive.disp) clearInterval(drive.disp);
+    if (drive.tm && drive.tm.timeouts) drive.tm.timeouts.forEach(clearTimeout);
+    if (drive.watch != null) navigator.geolocation.clearWatch(drive.watch);
+    drive = null;
+    saveStats(true);
+    Voice.cancel();
+    releaseWake(); cdHide();
+    document.body.classList.remove('driving');
+    map.getContainer().style.transform = '';
+    applyMapStyle(); map.dragging.enable(); map.invalidateSize(false);
+    $('drive').hidden = true; sheetHeight();
+  }
+
+  $('btnDrive').onclick = function () { startDrive(false); };
+  $('btnSim').onclick = function () { startDrive(true); };
+  $('btnStop').onclick = stopDrive;
+  $('btnCountdown').onclick = function () { startCountdown(); };
+  $('btnRepeat').onclick = function () {
+    if (!state.last) return;
+    if (state.last.tokens) sayTokens(state.last.tokens, true); else sayText(state.last.text, true);
+  };
+  $('btnMute').onclick = function () { muted = !muted; this.textContent = muted ? T('unmute') : T('mute'); if (muted) Voice.cancel(); };
+  $('simSpeed').onchange = function () { S.sim = +this.value; saveSettings(); };
+
+  /* ================= snimanje rute vožnjom ================= */
+  var recording = null;
+  $('btnRecord').onclick = function () {
+    if (!navigator.geolocation) { toast(T('gpsErr')); return; }
+    recording = { pts: [], dist: 0 };
+    document.body.classList.add('recording');
+    $('recBar').hidden = false; $('recGps').textContent = T('gpsWait');
+    $('recKm').textContent = '0.00'; $('recPts').textContent = '0'; $('recSpd').textContent = '0';
+    if (S.keepAwake) requestWake();
+    sheetHeight();
+    var line = Lf.polyline([], { color: '#ff3b30', weight: 5 }).addTo(map);
+    recording.line = line;
+    recording.watch = navigator.geolocation.watchPosition(function (p) {
+      var c = p.coords; $('recGps').textContent = '';
+      if (c.accuracy > 30) { $('recGps').textContent = 'GPS ±' + Math.round(c.accuracy) + ' m'; return; }
+      var pt = [c.latitude, c.longitude], last = recording.pts[recording.pts.length - 1];
+      showMe(pt[0], pt[1]); map.panTo(pt, { animate: false });
+      if (last) {
+        var d = map.distance(last, pt);
+        if (d < 3) return;
+        recording.dist += d;
+      } else map.setView(pt, 17);
+      recording.pts.push(pt); line.addLatLng(pt);
+      $('recKm').textContent = (recording.dist / 1000).toFixed(2);
+      $('recPts').textContent = recording.pts.length;
+      $('recSpd').textContent = c.speed != null && !isNaN(c.speed) ? Math.round(c.speed * 3.6) : '–';
+    }, function () { $('recGps').textContent = T('gpsErr'); }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+  };
+  function endRecording() {
+    if (!recording) return null;
+    navigator.geolocation.clearWatch(recording.watch);
+    map.removeLayer(recording.line);
+    var r = recording; recording = null;
+    releaseWake();
+    document.body.classList.remove('recording');
+    $('recBar').hidden = true; sheetHeight();
+    return r;
+  }
+  $('btnRecCancel').onclick = function () { endRecording(); };
+  $('btnRecFinish').onclick = function () {
+    var r = endRecording(); if (!r) return;
+    if (r.pts.length < 10 || r.dist < 200) { toast(T('recTooShort')); return; }
+    var trace = Pacenotes.smoothTrace(r.pts, 12);
+    var a = trace[0], b = trace[trace.length - 1];
+    state.wps = [{ lat: a[0], lng: a[1] }, { lat: b[0], lng: b[1] }];
+    state.routes = [{ distance: r.dist, coords: trace, steps: [], recorded: true }];
+    state.sel = 0; state.splits = []; state.mode = null;
+    showRoute(true);
+  };
+
+  /* ================= ostalo ================= */
+  var wake = null;
+  function requestWake() { try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (w) { wake = w; }).catch(function () {}); } catch (e) {} }
+  function releaseWake() { try { if (wake) wake.release(); } catch (e) {} wake = null; }
+  document.addEventListener('visibilitychange', function () { if ((drive || recording) && S.keepAwake && document.visibilityState === 'visible') requestWake(); });
+
+  var toastT;
+  function toast(msg, ms) {
+    var t = $('toast'); t.textContent = msg; t.hidden = false;
+    clearTimeout(toastT); toastT = setTimeout(function () { t.hidden = true; }, ms || 2500);
+  }
+
+  var installEvt = null;
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installEvt = e; $('btnInstall').hidden = false; sheetHeight(); });
+  $('btnInstall').onclick = function () { if (installEvt) { installEvt.prompt(); installEvt = null; $('btnInstall').hidden = true; sheetHeight(); } };
+
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(function () {});
+
+  window.addEventListener('resize', sheetHeight);
+  applyMapStyle();
+  buildSettingRows();
+  applyLang();
+  drawWaypoints();
+  if (firstRun) { saveSettings(); openLang(); }
+  // za testiranje iz konzole
+  window.Suvozac = { state: state, map: map, setPoint: setPoint, startDrive: startDrive, stopDrive: stopDrive, settings: S, openNoteEditor: openNoteEditor,
+    T: T, W: W, esc: esc, fmtTime: fmtTime, fmtNum: fmtNum, toast: toast, sayText: sayText, store: store, curRoute: curRoute, loadStage: loadStage,
+    hooks: hooks, openPage: openPage, SEV_COLOR: SEV_COLOR };
+})();

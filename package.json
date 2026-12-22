@@ -1,0 +1,14 @@
+{
+  "name": "suvozac",
+  "version": "5.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Suvozač — glasovni suvozač, deonice i tabele vremena",
+  "scripts": {
+    "build": "echo \"Nema koraka za build — aplikacija je u folderu public\""
+  },
+  "dependencies": {
+    "@netlify/database": "^2.0.6",
+    "@netlify/identity": "^2.0.1"
+  }
+}

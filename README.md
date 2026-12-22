@@ -1,0 +1,145 @@
+# Suvozač — glasovni suvozač, deonice i tabele vremena
+
+## Šta je novo u verziji 5: Deonice
+
+Dugme sa **zastavicom** gore otvara meni **Deonice**: zajedničke staze sa već ucrtanim A i B, profili vozača i tabela vremena za svaku deonicu.
+
+- **Dve vrste deonica:**
+  - **Regularnost — javni put:** zadata je prosečna brzina (npr. 50 km/h). Pobeđuje onaj ko je **najbliži zadatom vremenu**, ne najbrži. Tokom vožnje aplikacija pokazuje i govori da li kasniš ili žuriš.
+  - **Zatvorena staza:** samo staza ili put zatvoren za saobraćaj. Pobeđuje najbrže vreme.
+- **Profil:** prijava emailom i lozinkom ili preko Google-a, pa nadimak (vidi se u tabeli) i auto.
+- **Predlaganje:** napraviš rutu na mapi (ili je snimiš vožnjom), pa u Deonice → Predlozi pošalješ predlog. Deonica se pojavljuje tek kad je **administrator (ti)** odobri.
+- **Tabela:** najbolja vožnja svakog vozača, mesto, vreme, razlika do zadatog vremena. Tvoj red je istaknut.
+- Vreme se upisuje samo iz **prave GPS vožnje**, ne iz simulacije. Ako nisi prijavljen ili nema interneta, vreme se čuva i šalje kasnije. Server odbija nemoguća vremena (npr. prosek preko 250 km/h).
+
+## Postavljanje na Netlify (sada ima i server)
+
+Aplikacija sada ima i serverski deo (funkcija `netlify/functions/api.mjs` i baza `netlify/database/migrations`). Zato se na Netlify prevlači **ceo folder `suvozac`** (onaj u kome su `package.json`, `netlify.toml`, `public` i `netlify`), ne samo folder `public`.
+
+1. Netlify → tvoj projekat → **Deploys** → prevuci ceo folder `suvozac`. Netlify instalira pakete i postavlja funkciju i bazu (traje minut-dva).
+2. Proveri da je server proradio: u projektu otvori **Functions** — treba da piše funkcija `api`; i **Database** — baza je napravljena.
+   Ako je spisak funkcija prazan, Netlify Drop nije pokrenuo build. Tada je rešenje da projekat povežeš sa GitHub-om (Netlify ga onda sam gradi), pa mi javi, vodiću te.
+3. **Nalozi:** Project configuration → **Identity** → **Enable Identity**.
+   - Registration: ostavi **Open** (svako može da napravi nalog).
+   - Registration → External providers → **Google** → uključi (može sa Netlify-jevim podrazumevanim podešavanjima).
+4. **Ti kao administrator:** Project configuration → **Environment variables** → dodaj promenljivu `ADMIN_EMAILS` sa tvojim emailom (više emailova odvoji zarezom), pa ponovo prevuci folder da se primeni.
+   (Druga mogućnost: Identity → Users → tvoj nalog → Edit → Roles: `admin`, pa se odjavi i prijavi ponovo.)
+5. Otvori aplikaciju, zastavica → Prijava → napravi profil. Predloži prvu deonicu i odobri je.
+
+**Krediti:** baza i funkcija troše kredite samo kad se koriste. Za mali broj korisnika to je malo, ali u Netlify-ju povremeno pogledaj **Usage** da vidiš potrošnju.
+
+
+Aplikacija čita krivine na izabranoj ruti, kao suvozač u reliju: „150, oštra desno pa blaga levo“.
+
+## Kako da je staviš na telefon
+
+Aplikacija mora da bude na internetu preko **https** adrese. Telefon dozvoljava GPS samo na takvim adresama.
+
+**Najlakše (Netlify Drop, besplatno, oko 2 minuta):**
+1. Raspakuj zip.
+2. Na računaru otvori https://app.netlify.com/drop i prevuci folder `suvozac` na stranicu.
+3. Dobićeš adresu, na primer `https://ime-123.netlify.app`. Napravi besplatan nalog i klikni „Claim“, inače se sajt briše posle sat vremena.
+4. Na telefonu otvori tu adresu:
+   - **Android (Chrome):** meni ⋮ → „Instaliraj aplikaciju“ (ili dugme „Instaliraj aplikaciju“ u samoj aplikaciji).
+   - **iPhone (Safari):** dugme Deli → „Dodaj na početni ekran“.
+
+Druga mogućnost je GitHub Pages: napravi repozitorijum, ubaci fajlove i uključi Pages u podešavanjima.
+
+## Kako se koristi
+
+1. Dodirni mapu i postavi **A**, pa **B**. Možeš i da ih nađeš pretragom gore, ili da za A uzmeš svoju lokaciju.
+2. Izaberi **put**. Ponuđene alternative su sive linije i dugmad „Put 1/2/3“. Možeš da prevučeš tačke ili da dodaš **prolaznu tačku** i tako nateraš rutu na put kojim želiš da voziš. Dodir na prolaznu tačku je briše.
+3. Krivine su obojene na mapi. Dodir na krivinu prikazuje njen opis, radijus i ugao. Pun spisak je pod „Beleške“.
+4. **Simulacija** prolazi rutu bez vožnje, da čuješ kako zvuči. **Vozi** koristi pravi GPS.
+5. **Jezik** menjaš dugmetom sa globusom gore (npr. „SR“). Pri prvom pokretanju aplikacija sama nudi izbor jezika.
+6. U **Podešavanjima** (zupčanik) su opcije podeljene u grupe:
+   - **Glas**: čitanje rečima ili brojevima, najava unapred (sekunde), brzina i jačina glasa, „Probaj glas“
+   - **Beleške**: čitaj udaljenost, čitaj raskrsnice i kružne tokove, preskoči brze (6) krivine
+   - **Štoperica**: uključi/isključi štopericu, odbrojavanje READY 3-2-1-GO, automatsko odbrojavanje, zvučni signali
+   - **Ekran**: drži ekran upaljen tokom vožnje
+   - „Vrati podrazumevano“ vraća sve na početne vrednosti
+
+## Štoperica od A do B
+
+- Kad stigneš u tačku A, aplikacija prikaže „Na startu“.
+- **Bez odbrojavanja**: vreme kreće čim se pomeriš sa A.
+- **Sa odbrojavanjem**: stani na A. Posle 3 sekunde mirovanja kreće READY → 3 → 2 → 1 → GO! (glas + bip), a možeš ga pokrenuti i dugmetom „Kreni odbrojavanje“. Štoperica kreće na GO.
+  - Ako kreneš pre GO, aplikacija kaže „Prerani start!“ i vreme kreće odmah.
+  - Ako odeš sa starta bez odbrojavanja, vreme svejedno kreće.
+- Kad prođeš kroz B, štoperica staje sama, a aplikacija izgovori vreme i javi ako je **novi rekord**. Najbolje vreme se pamti za svaku rutu.
+- Tokom odbrojavanja se krivine ne čitaju. Prva krivina se čita posle GO.
+- Sve ovo radi i u **Simulaciji**: ona čeka na startu dok ne bude GO.
+
+## Glas
+
+- **Automatski izbor glasa**: aplikacija bira najkvalitetniji glas na telefonu (prednost imaju „Natural/Neural/Premium“ i Google glasovi). U Podešavanjima → Glas možeš i ručno da ga izabereš. ☁ znači da glasu treba internet; ako ga nema, aplikacija sama prelazi na glas sa telefona.
+- Najave su kraće i bez nepotrebnih pauza („200 oštra desno pa blaga levo“). Podesivi su brzina, visina i jačina glasa.
+- **Moj snimljeni glas**: Podešavanja → Snimi svoj glas. Svaku reč (udaljenosti, brojeve, krivine, napomene…) snimiš jednom; aplikacija sama seče tišinu i izjednačava jačinu, pa reči spaja bez pauza. Zatim u „Glas“ izaberi „Moj snimljeni glas“. Ako neka reč nije snimljena, ta najava ide sintetičkim glasom. Za kvalitetniji Android glas: Podešavanja telefona → Pretvaranje teksta u govor → Google → preuzmi glas visokog kvaliteta.
+
+## Beleške po meri
+
+- Dodir na belešku u spisku (ili na obojenu krivinu na mapi → „Izmeni belešku“) otvara izmenu: jačina, smer, duga / zatvara se / otvara se / pažnja, ili brisanje. Dodir na tekst pregleda ga izgovori.
+- **+ Napomena** pa dodir na rutu dodaje napomenu: rupa, šljunak, prevoj, grba, suženje, most, ne seci, klizavo, ili svoj tekst.
+- Izmene se čuvaju uz rutu kad pritisneš Sačuvaj. Ako se ruta promeni (pomeriš tačke), izmene se poništavaju.
+
+## Snimanje rute vožnjom
+
+- Bez postavljene rute pojavljuje se dugme **Snimi rutu vožnjom**. Vozi polako, na kraju pritisni Završi — aplikacija izgladi GPS trag i napravi beleške iz linije kojom si zaista vozio.
+
+## Međuvremena, istorija, upozorenje
+
+- **+ Međuvreme** pa dodir na rutu (može više puta; dodir na oznaku M briše). Bez ručnih, aplikacija stavlja jedno na pola rute (može da se isključi).
+- Na svakom međuvremenu čuješ vreme i razliku prema najboljoj vožnji (minus = brži si).
+- **Istorija** prikazuje sve vožnje na ruti: vreme, datum, prosečnu brzinu, međuvremena, prerani start. Najbolja je označena zvezdicom.
+- **Upozorenje na brzinu** (Mirna / Sportska / Isključeno): bip-bip + „uspori“ kad ulaziš u krivinu brže nego što ona dozvoljava, ili kad bi morao naglo da kočiš.
+
+## Podešavanja (zupčanik)
+
+Podešavanja su posebna stranica, a svaka oblast ima svoj padajući meni:
+
+- **Jezik**: izbor jezika (isto kao dugme sa globusom).
+- **Mapa**: tamna mapa · režim performansi (mreža umesto mape, štedi bateriju) · perspektivni prikaz (mapa nagnuta i okrenuta u pravcu vožnje) · režim staze (samo beleške, ruta na crnoj podlozi, traka napretka i vreme, sve krupnije) · mape bez interneta.
+- **Glas i zvuk**: glas, snimanje sopstvenog glasa, način čitanja, brzina, visina i jačina glasa, udaljenost, raskrsnice, brze krivine, bip, probni glas.
+- **Krivine**: preciznost rute (razmak tačaka 3–10 m) i najveći radijus koji se još računa kao krivina (300–2000 m).
+- **Udobna brzina po jačini**: za svaku jačinu (1–6) brzina kojom ti je udobno da je prođeš. Koristi se za upozorenje i simulaciju.
+- **Najava krivina**: koliko metara ranije se krivina najavljuje, za svaki raspon brzine (ispod 30, 30–50, 50–90, 90–120, 120–150, preko 150 km/h).
+- **Upozorenje na brzinu**: uključi/isključi i koliko km/h preko udobne brzine je dozvoljeno.
+- **Štoperica**: štoperica, odbrojavanje, automatsko odbrojavanje, automatsko međuvreme.
+- **Statistika**: da li se računa i simulacija, brisanje statistike.
+- **Ekran**: drži ekran upaljen.
+
+## Statistika (dugme sa stubićima)
+
+Pređeni kilometri, najveća i prosečna brzina, vreme za volanom, završene rute, pročitane krivine, najduža ruta, i kartica **Vremena** sa najboljim vremenom za svaku rutu.
+
+## Skala krivina
+
+| Reč (SR / EN) | Broj | Radijus |
+|---|---|---|
+| brza / flat | 6 | 150–500 m |
+| blaga / easy | 5 | 80–150 m |
+| srednja / medium | 4 | 45–80 m |
+| oštra / tight | 3 | 25–45 m |
+| vrlo oštra / very tight | 2 | < 25 m |
+| ukosnica / hairpin | 1 | okret ≥ 140° |
+| devedeset / square | — | oko 90°, kratka |
+
+Dodaci: duga, zatvara se, otvara se, pažnja (oštra krivina posle dugog pravca), raskrsnica, kružni tok + izlaz, „pa“ za krivine koje idu jedna za drugom.
+
+## Fajlovi
+
+- `public/` je sama aplikacija; `netlify/functions/api.mjs` je server (profili, deonice, tabele); `netlify/database/migrations/` su tabele u bazi.
+- `public/stages.js`: meni Deonice, prijava, profil, tabela.
+- `pacenotes.js`: prepoznavanje krivina (radijus, ugao, klasifikacija). Pragovi su u `DEFAULTS` i u funkciji `analyze`.
+- `i18n.js`: jezici. Novi jezik dodaješ tako što kopiraš jedan blok i prevedeš ga.
+- `voice.js`: izbor glasa, snimanje i puštanje sopstvenog glasa.
+- `app.js`: mapa, rute, GPS, govor.
+- `sw.js` + `manifest.webmanifest`: instalacija na telefon i rad bez interneta.
+
+## Ograničenja ove verzije
+
+- Tokom vožnje aplikacija mora da bude otvorena na ekranu. Ekran se sam drži upaljenim. Web aplikacija ne može da prati GPS u pozadini; za to treba prava Android/iOS aplikacija (sledeći korak, npr. preko Capacitor-a).
+- Krivine se računaju iz OpenStreetMap geometrije puta. Ona je uglavnom dobra, ali nije savršena, pa beleške treba proveriti na poznatom putu.
+- Mapa (OpenStreetMap) i rute (OSRM demo server) su besplatni servisi za probu. Za javno objavljivanje sa mnogo korisnika treba sopstveni ili plaćeni servis za mape i rute.
+- Glas zavisi od telefona. Ako nema srpskog glasa, koristi se hrvatski, a ako nema ni njega, podrazumevani glas. Instaliraš ga u: Podešavanja → Pretvaranje teksta u govor.
+- Ovo je samo pomoćno sredstvo. Uvek prati put, znakove i propise.

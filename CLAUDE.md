@@ -1,0 +1,35 @@
+# Suvozač — uputstvo za Claude
+
+Vlasnik projekta je Andrej. Razgovaraj s njim na **srpskom (latinica)**, jednostavno i bez žargona. On nije programer: objasni korake, kao „gde da klikne“.
+
+## Šta je aplikacija
+PWA (web aplikacija koja se instalira na telefon). To je glasovni suvozač kao u reliju: po GPS-u najavljuje krivine na izabranoj ruti, na primer „150 oštra desno pa blaga levo“. Ima štopericu A→B, odbrojavanje READY 3-2-1-GO, međuvremena, istoriju, statistiku i zajedničke **Deonice** sa profilima i tabelama vremena. Postoji na 6 jezika: sr, en, de, it, es, fr.
+
+## Struktura
+- `public/` je sama aplikacija: obični JS fajlovi, **bez build koraka i bez frameworka**. Tako treba i da ostane, osim ako Andrej ne traži drugačije.
+  - `pacenotes.js`: prepoznavanje krivina iz geometrije rute (preuzorkovanje, zakrivljenost, klasifikacija 1–6, hairpin, square), `locate`, `smoothTrace`.
+  - `i18n.js`: svi tekstovi i reči za govor. Najava se pravi od „tokena“ (`noteTokens`, `callTokens`). Svaki novi tekst mora da se doda u **svih 6 jezika**.
+  - `voice.js`: sintetički glas (bira najbolji) i „moj snimljeni glas“ (snimci reči u IndexedDB, sečenje tišine, spajanje).
+  - `app.js`: mapa (Leaflet + OSM), rutiranje (OSRM), beleške, vožnja, štoperica, podešavanja, statistika.
+  - `stages.js`: meni Deonice, prijava (Netlify Identity), profil, predlozi, tabela, upis vremena.
+  - `vendor/identity.js`: `@netlify/identity` spakovan esbuild-om (izvor je `src/identity-entry.js`).
+  - `sw.js`: rad bez interneta. Pri svakoj izmeni fajlova povećaj `VERSION`.
+- `netlify/functions/api.mjs`: API `/api/*` (profili, deonice, odobravanje, tabela, upis vremena), sa proverom nemogućih vremena.
+- `netlify/database/migrations/`: Postgres (Netlify Database). **Nikad ne menjaj primenjenu migraciju**, za izmenu dodaj novu.
+- Administrator se određuje preko promenljive `ADMIN_EMAILS` ili Identity uloge `admin`.
+
+## Važne odluke (ne menjaj ih bez razgovora sa Andrejom)
+- **Na javnom putu nema rang-liste najbržih.** Deonice tipa `regularity` imaju zadatu prosečnu brzinu, a pobeđuje onaj ko je najbliži zadatom vremenu. „Najbrže vreme“ važi samo za `closed`, odnosno stazu ili put zatvoren za saobraćaj. Ovo je zbog bezbednosti.
+- Simulacija se **nikad** ne upisuje u tabelu.
+- Deonice predlažu korisnici, a objavljuju se tek kad ih administrator odobri.
+- Nema masovnog preuzimanja OSM mapa, jer to zabranjuju pravila OpenStreetMap-a.
+- Netlify Free plan ima 300 kredita mesečno, a svaka objava na produkciju košta 15. Izmene skupljaj u manje objava i za probu koristi deploy preview, koji je besplatan.
+
+## Testiranje
+- Proveri sintaksu: `node --check public/*.js netlify/functions/api.mjs`.
+- Simulacija u aplikaciji prolazi rutu bez GPS-a. To je najbrži način da se proveri čitanje krivina, štoperica i odbrojavanje.
+- Netlify Identity ne radi pod `netlify dev`, pa se prijava proverava na deploy preview-u.
+
+## Ideje koje čekaju
+- Pokazivač jačine GPS signala i krug preciznosti, nadoknada kašnjenja GPS-a (procena položaja iz brzine) i upozorenje „slab GPS“ pre starta.
+- Prava Android/iOS aplikacija (npr. Capacitor), zbog GPS-a u pozadini.

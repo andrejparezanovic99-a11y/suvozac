@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Suvozač</title>
+<meta name="description" content="Glasovni suvozač: čita krivine na ruti po GPS-u, kao suvozač u reliju.">
+<meta name="theme-color" content="#121417">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Suvozač">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="map"></div>
+
+<!-- Gornja traka: pretraga, jezik, rute, podešavanja -->
+<header id="top">
+  <form id="searchForm" autocomplete="off">
+    <input id="q" type="search" data-i18n-ph="search" enterkeyhint="search">
+    <button type="submit" class="icon" aria-label="Search">
+      <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>
+    </button>
+  </form>
+  <button id="btnLang" class="icon lang" aria-label="Language">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/></svg>
+    <span id="langCode">SR</span>
+  </button>
+  <button id="btnStages" class="icon flag" aria-label="Stages">
+    <svg viewBox="0 0 24 24"><path d="M5 21V4"/><path d="M5 4h13l-2.5 4.5L18 13H5"/></svg>
+  </button>
+  <button id="btnStats" class="icon" aria-label="Statistics">
+    <svg viewBox="0 0 24 24"><path d="M5 20V11M12 20V5M19 20v-6"/></svg>
+  </button>
+  <button id="btnSaved" class="icon" aria-label="Saved">
+    <svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg>
+  </button>
+  <button id="btnSettings" class="icon" aria-label="Settings">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>
+  </button>
+  <ul id="results" hidden></ul>
+</header>
+
+<button id="btnLocate" class="fab" aria-label="My location">
+  <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
+</button>
+
+<!-- Planiranje rute -->
+<section id="plan" class="sheet">
+  <p id="hint" class="hint"></p>
+  <button id="btnRecord" class="secondary wide" data-i18n="recordRoute"></button>
+  <div id="routeInfo" hidden>
+    <div id="alts" class="chips"></div>
+    <div class="row">
+      <button id="btnVia" class="ghost" data-i18n="addVia"></button>
+      <button id="btnSave" class="ghost" data-i18n="save"></button>
+      <button id="btnClear" class="ghost" data-i18n="clear"></button>
+    </div>
+    <div class="row">
+      <button id="btnHazard" class="ghost" data-i18n="addHazard"></button>
+      <button id="btnSplit" class="ghost" data-i18n="addSplit"></button>
+      <button id="btnHistory" class="ghost" data-i18n="history"></button>
+    </div>
+    <div class="row big">
+      <button id="btnDrive" class="primary" data-i18n="drive"></button>
+      <button id="btnSim" class="secondary" data-i18n="simulate"></button>
+    </div>
+    <details id="notesBox">
+      <summary><span data-i18n="notes"></span> <span id="notesCount"></span></summary>
+      <p class="legend" data-i18n="legend"></p>
+      <ol id="notesList"></ol>
+    </details>
+  </div>
+  <p class="safety" data-i18n="safety"></p>
+  <button id="btnInstall" class="ghost install" hidden>Instaliraj aplikaciju</button>
+</section>
+
+<!-- Snimanje rute vožnjom -->
+<section id="recBar" class="sheet" hidden>
+  <h2 class="recTitle"><span class="dot"></span><span data-i18n="recording"></span></h2>
+  <p class="hint" data-i18n="recHint"></p>
+  <div class="stats">
+    <div><b id="recKm">0.00</b><span>km</span></div>
+    <div><b id="recPts">0</b><span data-i18n="recPts"></span></div>
+    <div><b id="recSpd">0</b><span>km/h</span></div>
+  </div>
+  <p id="recGps" class="hint"></p>
+  <div class="row big">
+    <button id="btnRecCancel" class="secondary" data-i18n="cancel"></button>
+    <button id="btnRecFinish" class="primary" data-i18n="recFinish"></button>
+  </div>
+</section>
+
+<!-- Vožnja -->
+<section id="drive" hidden>
+  <div id="progress"><i id="progBar"></i></div>
+  <div id="callCard">
+    <div id="callDist">—</div>
+    <div id="callText"></div>
+    <div id="callNext"></div>
+  </div>
+  <div id="cdBox" hidden>
+    <div id="cdBig"></div>
+    <div id="cdMsg"></div>
+    <button id="btnCountdown" class="primary" data-i18n="startCountdown" hidden></button>
+  </div>
+  <div id="driveBar" class="sheet">
+    <div id="timerRow">
+      <span data-i18n="time"></span>
+      <b id="timerVal">0:00.0</b>
+      <small id="timerBest"></small>
+    </div>
+    <div id="splitRow" hidden></div>
+    <div id="regRow" hidden><span id="regLbl"></span><b id="regDelta"></b><small id="regTarget"></small></div>
+    <div class="stats">
+      <div><b id="spd">0</b><span>km/h</span></div>
+      <div><b id="toFinish">0</b><span id="toFinishLbl"></span></div>
+      <div id="simBox" hidden>
+        <label for="simSpeed" data-i18n="simSpeed"></label>
+        <select id="simSpeed">
+          <option>30</option><option>50</option><option selected>70</option><option>90</option><option>110</option><option>130</option>
+        </select>
+      </div>
+    </div>
+    <p id="gpsMsg" class="hint" hidden></p>
+    <div class="row big">
+      <button id="btnRepeat" class="secondary" data-i18n="repeat"></button>
+      <button id="btnMute" class="secondary" data-i18n="mute"></button>
+      <button id="btnStop" class="danger" data-i18n="stop"></button>
+    </div>
+  </div>
+</section>
+
+<!-- Podešavanja: cela stranica, svaka oblast u svom padajućem meniju -->
+<section id="settingsPage" class="page" hidden>
+  <header class="phead">
+    <button type="button" class="icon back" data-close="settingsPage" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <h1 data-i18n="settings"></h1>
+  </header>
+  <div class="pbody">
+
+    <details class="acc" name="set">
+      <summary><span data-i18n="language"></span><b id="langName" class="sumval"></b></summary>
+      <div class="accb"><div id="langList2" class="langs"></div></div>
+    </details>
+
+    <details class="acc" name="set">
+      <summary><span data-i18n="secMap"></span></summary>
+      <div class="accb">
+        <label class="srow"><span class="sic"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></span>
+          <span class="stx"><b data-i18n="darkMap"></b><small data-i18n="darkMapD"></small></span><input type="checkbox" class="switch" data-set="darkMap"></label>
+        <label class="srow"><span class="sic"><svg viewBox="0 0 24 24"><path d="M4 16a8 8 0 1 1 16 0"/><path d="M12 16l4-5"/></svg></span>
+          <span class="stx"><b data-i18n="perfMode"></b><small data-i18n="perfModeD"></small></span><input type="checkbox" class="switch" data-set="perfMode"></label>
+        <label class="srow"><span class="sic"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12 4 7.5"/></svg></span>
+          <span class="stx"><b data-i18n="persp"></b><small data-i18n="perspD"></small></span><input type="checkbox" class="switch" data-set="perspective"></label>
+        <label class="srow"><span class="sic"><svg viewBox="0 0 24 24"><path d="M5 21V4"/><path d="M5 4h12l-2 4 2 4H5"/></svg></span>
+          <span class="stx"><b data-i18n="trackMode"></b><small data-i18n="trackModeD"></small></span><input type="checkbox" class="switch" data-set="trackMode"></label>
+        <div class="srow col"><span class="stx"><b data-i18n="offline"></b><small data-i18n="offlineD"></small><small data-i18n="offlineNote"></small><small id="cacheSize"></small></span>
+          <button type="button" id="btnClearCache" class="ghost" data-i18n="clearCache"></button></div>
+      </div>
+    </details>
+
+    <details class="acc" name="set">
+      <summary><span data-i18n="secVoiceSound"></span></summary>
+      <div class="accb">
+        <label class="fld"><span data-i18n="voiceSel"></span><select id="setVoice" data-set="voiceName"></select></label>
+        <button type="button" id="btnMyVoice" class="setrow"><span data-i18n="myVoice"></span><b id="myVoiceCount"></b></button>
+        <label class="fld"><span data-i18n="notation"></span>
+          <select data-set="notation"><option value="words" data-i18n="words"></option><option value="numbers" data-i18n="numbers"></option></select></label>
+        <div class="slrow"><div class="slhead"><b data-i18n="rate"></b><span class="badge" id="rateVal"></span></div><input data-set="rate" type="range" min="0.7" max="1.6" step="0.05"></div>
+        <div class="slrow"><div class="slhead"><b data-i18n="pitch"></b><span class="badge" id="pitchVal"></span></div><input data-set="pitch" type="range" min="0.7" max="1.3" step="0.05"></div>
+        <div class="slrow"><div class="slhead"><b data-i18n="volume"></b><span class="badge" id="volVal"></span></div><input data-set="volume" type="range" min="0.2" max="1" step="0.1"></div>
+        <label class="srow"><span class="stx"><b data-i18n="sayDist"></b></span><input type="checkbox" class="switch" data-set="sayDist"></label>
+        <label class="srow"><span class="stx"><b data-i18n="sayJunctions"></b></span><input type="checkbox" class="switch" data-set="sayJunctions"></label>
+        <label class="srow"><span class="stx"><b data-i18n="skipFlat"></b></span><input type="checkbox" class="switch" data-set="skipFlat"></label>
+        <label class="srow"><span class="stx"><b data-i18n="beeps"></b></span><input type="checkbox" class="switch" data-set="beeps"></label>
+        <button type="button" id="btnTestVoice" class="secondary wide" data-i18n="test"></button>
+        <p class="tip" data-i18n="voiceTip"></p>
+      </div>
+    </details>
+
+    <details class="acc" name="set">
+      <summary><span data-i18n="secCurves"></span></summary>
+      <div class="accb">
+        <div class="slrow"><div class="slhead"><b data-i18n="precision"></b><span class="badge" id="precVal"></span></div><small data-i18n="precisionD"></small>
+          <input data-set="precision" type="range" min="3" max="10" step="0.5"></div>
+        <div class="slrow"><div class="slhead"><b data-i18n="maxRadius"></b><span class="badge" id="radVal"></span></div><small data-i18n="maxRadiusD"></small>
+          <input data-set="maxRadius" type="range" min="300" max="2000" step="50"></div>
+        <button type="button" class="slant" data-reset="curves" data-i18n="resetSec"></button>
+      </div>
+    </details>
+
+    <details class="acc" name="set">
+      <summary><span data-i18n="secComfort"></span></summary>
+      <div class="accb"><div id="comfortRows"></div><button type="button" class="slant" data-reset="comfort" data-i18n="resetSec"></button></div>
+    </details>
+
+    <details class="acc" name="set">
+      <summary><span data-i18n="secLeadDist"></span></summary>
+      <div class="accb"><small class="intro" data-i18n="leadIntro"></small><div id="leadRows"></div><button type="button" class="slant" data-reset="lead" data-i18n="resetSec"></button></div>
+    </details>
+
+    <details class="acc" name="set">
+      <summary><span data-i18n="secSpeed"></span></summary>
+      <div class="accb">
+        <label class="srow"><span class="stx"><b data-i18n="warnOn"></b></span><input type="checkbox" class="switch" data-set="warnOn"></label>
+        <div class="slrow"><div class="slhead"><b data-i18n="warnTol"></b><span class="badge" id="tolVal"></span></div><small data-i18n="warnTolD"></small>
+          <input data-set="warnTol" type="range" min="0" max="30" step="1"></div>
+      </div>
+    </details>
+
+    <details class="acc" name="set">
+      <summary><span data-i18n="secTimer"></span></summary>
+      <div class="accb">
+        <label class="srow"><span class="stx"><b data-i18n="timerOn"></b></span><input type="checkbox" class="switch" data-set="timer"></label>
+        <label class="srow sub"><span class="stx"><b data-i18n="countdownOn"></b></span><input type="checkbox" class="switch" data-set="countdown"></label>
+        <label class="srow sub"><span class="stx"><b data-i18n="autoCountdown"></b></span><input type="checkbox" class="switch" data-set="autoCountdown"></label>
+        <label class="srow sub"><span class="stx"><b data-i18n="autoSplit"></b></span><input type="checkbox" class="switch" data-set="autoSplit"></label>
+      </div>
+    </details>
+
+    <details class="acc" name="set">
+      <summary><span data-i18n="secStats"></span></summary>
+      <div class="accb">
+        <label class="srow"><span class="stx"><b data-i18n="statsSim"></b></span><input type="checkbox" class="switch" data-set="statsSim"></label>
+        <button type="button" id="btnClearStats" class="ghost wide" data-i18n="clearStats"></button>
+      </div>
+    </details>
+
+    <details class="acc" name="set">
+      <summary><span data-i18n="secScreen"></span></summary>
+      <div class="accb">
+        <label class="srow"><span class="stx"><b data-i18n="keepAwake"></b></span><input type="checkbox" class="switch" data-set="keepAwake"></label>
+      </div>
+    </details>
+
+    <button type="button" id="btnReset" class="slant danger-o" data-i18n="resetAll"></button>
+    <p class="safety" data-i18n="safety"></p>
+  </div>
+</section>
+
+<!-- Deonice: zajedničke staze, profili i tabele -->
+<section id="stagesPage" class="page" hidden>
+  <header class="phead">
+    <button type="button" class="icon back" id="stBack" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <h1 data-i18n="stages"></h1>
+  </header>
+  <div class="pbody">
+    <div id="authBar" class="authbar"></div>
+    <div id="stListView">
+      <div class="tabs"><button type="button" class="tab2 on" data-st="list" data-i18n="tabList"></button><button type="button" class="tab2" data-st="prop"><span data-i18n="tabProposals"></span> <b id="propCount" class="cnt" hidden></b></button></div>
+      <div id="stList" class="cards"></div>
+      <div id="stProp" hidden>
+        <div id="proposeBox"></div>
+        <div id="pendingList" class="cards"></div>
+      </div>
+    </div>
+    <div id="stDetail" hidden></div>
+  </div>
+</section>
+
+<!-- Prijava / registracija -->
+<dialog id="dlgAuth">
+  <form method="dialog" class="dlg" id="authForm">
+    <h2 id="authTitle"></h2>
+    <div class="tabs"><button type="button" class="tab3 on" data-am="login" data-i18n="login"></button><button type="button" class="tab3" data-am="signup" data-i18n="signup"></button></div>
+    <button type="button" id="btnGoogle" class="google"><svg viewBox="0 0 24 24"><path d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3z" fill="#4285F4" stroke="none"/><path d="M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22z" fill="#34A853" stroke="none"/><path d="M6.4 14a6 6 0 0 1 0-3.9V7.5H3.1a10 10 0 0 0 0 9z" fill="#FBBC05" stroke="none"/><path d="M12 6c1.5 0 2.8.5 3.8 1.5l2.9-2.9A10 10 0 0 0 3.1 7.5l3.3 2.6C7.2 7.8 9.4 6 12 6z" fill="#EA4335" stroke="none"/></svg><span data-i18n="google"></span></button>
+    <p class="or" data-i18n="orEmail"></p>
+    <label class="fld"><span data-i18n="email"></span><input id="auEmail" type="email" autocomplete="email" inputmode="email"></label>
+    <label class="fld"><span data-i18n="password"></span><input id="auPass" type="password" autocomplete="current-password" minlength="6"></label>
+    <p id="authMsg" class="hint"></p>
+    <div class="row">
+      <button type="button" id="btnForgot" class="ghost" data-i18n="forgot"></button>
+      <button type="submit" id="btnAuthGo" class="primary"></button>
+    </div>
+    <button value="cancel" class="ghost" data-i18n="close"></button>
+  </form>
+</dialog>
+
+<!-- Profil vozača -->
+<dialog id="dlgProfile">
+  <form method="dialog" class="dlg" id="profileForm">
+    <h2 data-i18n="profile"></h2>
+    <p id="pfEmail" class="tip"></p>
+    <label class="fld"><span data-i18n="nickname"></span><input id="pfNick" type="text" maxlength="20" autocomplete="nickname"></label>
+    <label class="fld"><span data-i18n="car"></span><input id="pfCar" type="text" maxlength="40"></label>
+    <p id="pfMsg" class="hint"></p>
+    <div class="row">
+      <button type="button" id="btnLogout" class="ghost" data-i18n="logout"></button>
+      <button type="submit" class="primary" data-i18n="saveProfile"></button>
+    </div>
+    <button value="cancel" class="ghost" data-i18n="close"></button>
+  </form>
+</dialog>
+
+<!-- Potvrda -->
+<dialog id="dlgConfirm">
+  <form method="dialog" class="dlg">
+    <p id="cfText" class="hint"></p>
+    <div class="row"><button value="no" class="ghost" data-i18n="cancel"></button><button value="yes" class="danger" data-i18n="del"></button></div>
+  </form>
+</dialog>
+
+<!-- Statistika i vremena -->
+<section id="statsPage" class="page" hidden>
+  <header class="phead">
+    <button type="button" class="icon back" data-close="statsPage" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <h1 data-i18n="stats"></h1>
+  </header>
+  <div class="pbody">
+    <div class="tabs"><button type="button" class="tab on" data-tab="st" data-i18n="stats"></button><button type="button" class="tab" data-tab="tm" data-i18n="times"></button></div>
+    <div id="tabSt">
+      <div class="bigstat"><small data-i18n="distDriven"></small><b id="stDist">0.0</b><span>km</span></div>
+      <div class="statgrid">
+        <div><small data-i18n="topSpeed"></small><b id="stTop">0</b><span>km/h</span></div>
+        <div><small data-i18n="avgSpeed"></small><b id="stAvg">0</b><span>km/h</span></div>
+        <div><small data-i18n="wheelTime"></small><b id="stTime">0</b><span id="stTimeU"></span></div>
+        <div><small data-i18n="routesDone"></small><b id="stDone">0</b></div>
+        <div><small data-i18n="cornersCalled"></small><b id="stCorners">0</b></div>
+        <div><small data-i18n="longest"></small><b id="stLong">0.0</b><span>km</span></div>
+      </div>
+      <p class="tip" id="stEmpty" data-i18n="statsEmpty"></p>
+    </div>
+    <div id="tabTm" hidden><ol id="timesList" class="list hist"></ol></div>
+  </div>
+</section>
+
+<!-- Izbor jezika -->
+<dialog id="dlgLang">
+  <form method="dialog" class="dlg">
+    <h2 data-i18n="chooseLang"></h2>
+    <div id="langList" class="langs"></div>
+  </form>
+</dialog>
+
+<!-- Sačuvane rute -->
+<dialog id="dlgSaved">
+  <form method="dialog" class="dlg">
+    <h2 data-i18n="saved"></h2>
+    <ul id="savedList" class="list"></ul>
+    <div class="row"><button class="primary" data-i18n="close"></button></div>
+  </form>
+</dialog>
+
+<!-- Naziv rute -->
+<dialog id="dlgName">
+  <form method="dialog" class="dlg">
+    <h2 data-i18n="routeName"></h2>
+    <input id="routeName" type="text" maxlength="60">
+    <div class="row">
+      <button value="cancel" class="ghost" data-i18n="cancel"></button>
+      <button value="ok" class="primary" data-i18n="save"></button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Izmena beleške -->
+<dialog id="dlgNote">
+  <form method="dialog" class="dlg" id="noteForm">
+    <h2 id="noteTitle"></h2>
+    <label><span data-i18n="type"></span><select id="neType"></select></label>
+    <div id="neCurve">
+      <label><span data-i18n="direction"></span>
+        <select id="neDir"><option value="L" data-i18n="left"></option><option value="R" data-i18n="right"></option></select>
+      </label>
+      <div class="checks">
+        <label class="check"><input type="checkbox" id="neLong"><span id="neLongL"></span></label>
+        <label class="check"><input type="checkbox" id="neTightens"><span id="neTightensL"></span></label>
+        <label class="check"><input type="checkbox" id="neOpens"><span id="neOpensL"></span></label>
+        <label class="check"><input type="checkbox" id="neCaution"><span id="neCautionL"></span></label>
+      </div>
+    </div>
+    <label id="neTextBox"><span data-i18n="customText"></span><input id="neText" type="text" maxlength="40"></label>
+    <p id="nePreview" class="preview"></p>
+    <div class="row">
+      <button type="button" id="neDelete" class="danger" data-i18n="del"></button>
+      <button value="cancel" class="ghost" data-i18n="cancel"></button>
+      <button value="ok" class="primary" data-i18n="save"></button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Istorija vožnji -->
+<dialog id="dlgHist">
+  <form method="dialog" class="dlg">
+    <h2 data-i18n="history"></h2>
+    <ol id="histList" class="list hist"></ol>
+    <div class="row">
+      <button type="button" id="btnClearHist" class="ghost" data-i18n="clearHistory"></button>
+      <button class="primary" data-i18n="close"></button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Snimanje sopstvenog glasa -->
+<dialog id="dlgVoice">
+  <form method="dialog" class="dlg">
+    <h2 data-i18n="myVoice"></h2>
+    <p class="tip" data-i18n="myVoiceHint"></p>
+    <p class="hint"><b id="vcCount"></b></p>
+    <div id="vcList"></div>
+    <div class="row"><button class="primary" data-i18n="close"></button></div>
+  </form>
+</dialog>
+
+<div id="attrib" hidden>© OpenStreetMap</div>
+<div id="toast" role="status" hidden></div>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="pacenotes.js"></script>
+<script src="i18n.js"></script>
+<script src="voice.js"></script>
+<script src="vendor/identity.js"></script>
+<script src="app.js"></script>
+<script src="stages.js"></script>
+</body>
+</html>
