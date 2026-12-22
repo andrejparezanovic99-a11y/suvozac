@@ -9,11 +9,12 @@ PWA (web aplikacija koja se instalira na telefon). To je glasovni suvozač kao u
 - `public/` je sama aplikacija: obični JS fajlovi, **bez build koraka i bez frameworka**. Tako treba i da ostane, osim ako Andrej ne traži drugačije.
   - `pacenotes.js`: prepoznavanje krivina iz geometrije rute (preuzorkovanje, zakrivljenost, klasifikacija 1–6, hairpin, square), `locate`, `smoothTrace`.
   - `i18n.js`: svi tekstovi i reči za govor. Najava se pravi od „tokena“ (`noteTokens`, `callTokens`). Svaki novi tekst mora da se doda u **svih 6 jezika**.
-  - `voice.js`: sintetički glas (bira najbolji) i „moj snimljeni glas“ (snimci reči u IndexedDB, sečenje tišine, spajanje).
+  - `voice.js`: sintetički glas (bira najbolji), „AI glas (ugrađeni)“ (`voiceName: 'ai'`, snimci iz `voices/`) i „moj snimljeni glas“ (snimci reči u IndexedDB, sečenje tišine, spajanje).
+  - `voices/<jezik>/<ključ>.mp3`: snimci ugrađenog glasa (za sada `sr` i `en`), ključevi su iz `I18N.recordList`. Spisak je u `voices/voices.json` (čitaju ga i `voice.js` i `sw.js`), pa novi snimak ili jezik mora da se upiše i tu. Za jezik bez snimaka `'ai'` radi kao automatski glas. Ako najavi fali makar jedan snimak, cela ide sintetičkim glasom. Kad stigne jedan dugačak snimak sa svim rečima: iseci ga po prepoznatom govoru, ne samo po tišini (neke reči su spojene, a fraze imaju pauzu u sebi), i svaki isečak proveri prepoznavanjem govora.
   - `app.js`: mapa (Leaflet + OSM), rutiranje (OSRM), beleške, vožnja, štoperica, podešavanja, statistika.
   - `stages.js`: meni Deonice, prijava (Netlify Identity), profil, predlozi, tabela, upis vremena.
   - `vendor/identity.js`: `@netlify/identity` spakovan esbuild-om (izvor je `src/identity-entry.js`).
-  - `sw.js`: rad bez interneta. Pri svakoj izmeni fajlova povećaj `VERSION`.
+  - `sw.js`: rad bez interneta. Pri svakoj izmeni fajlova povećaj `VERSION`, i isti broj upiši u `APP_VERSION` u `app.js` (vidi se na dnu Podešavanja). Kad se nova verzija preuzme, aplikacija se sama osveži (`applyUpdate`), ali ne usred vožnje. Probni link traži Netlify prijavu; kad ona istekne, svi zahtevi vraćaju 401. Zato na probnim linkovima stranica ide prvo na mrežu, a ako telefon ipak drži staru verziju, daj Andreju link pojedinačne objave (`<id objave>--…netlify.app`), jer je to nova adresa bez keša.
 - `netlify/functions/api.mjs`: API `/api/*` (profili, deonice, odobravanje, tabela, upis vremena), sa proverom nemogućih vremena.
 - `netlify/database/migrations/`: Postgres (Netlify Database). **Nikad ne menjaj primenjenu migraciju**, za izmenu dodaj novu.
 - Administrator se određuje preko promenljive `ADMIN_EMAILS` ili Identity uloge `admin`.
@@ -21,9 +22,12 @@ PWA (web aplikacija koja se instalira na telefon). To je glasovni suvozač kao u
 ## Važne odluke (ne menjaj ih bez razgovora sa Andrejom)
 - **Na javnom putu nema rang-liste najbržih.** Deonice tipa `regularity` imaju zadatu prosečnu brzinu, a pobeđuje onaj ko je najbliži zadatom vremenu. „Najbrže vreme“ važi samo za `closed`, odnosno stazu ili put zatvoren za saobraćaj. Ovo je zbog bezbednosti.
 - Simulacija se **nikad** ne upisuje u tabelu.
+- Nadoknada kašnjenja GPS-a (`estimatedS` u `app.js`) važi samo za najave i prikaz. Štoperica i statistika koriste samo prave GPS položaje.
 - Deonice predlažu korisnici, a objavljuju se tek kad ih administrator odobri.
 - Nema masovnog preuzimanja OSM mapa, jer to zabranjuju pravila OpenStreetMap-a.
 - Netlify Free plan ima 300 kredita mesečno, a svaka objava na produkciju košta 15. Izmene skupljaj u manje objava i za probu koristi deploy preview, koji je besplatan.
+- Mapa pri biranju rute je obična (sever gore). U vožnji (od dugmeta Vozi) je 3D: nagnuta, okreće se sa autom, auto je uvek na istom mestu (`startCamera`/`camera` u `app.js`). Aplikacija ne navodi, samo govori krivine.
+- GitHub repozitorijum je **javan**, jer Netlify Free za privatne repozitorijume dozvoljava samo jednog saradnika i blokira objave sa Claude-ovim izmenama („Unrecognized Git contributor“). Zato u repozitorijum **nikad** ne stavljaj lozinke, ključeve ni email adrese; oni idu u Netlify promenljive.
 
 ## Testiranje
 - Proveri sintaksu: `node --check public/*.js netlify/functions/api.mjs`.
@@ -31,5 +35,4 @@ PWA (web aplikacija koja se instalira na telefon). To je glasovni suvozač kao u
 - Netlify Identity ne radi pod `netlify dev`, pa se prijava proverava na deploy preview-u.
 
 ## Ideje koje čekaju
-- Pokazivač jačine GPS signala i krug preciznosti, nadoknada kašnjenja GPS-a (procena položaja iz brzine) i upozorenje „slab GPS“ pre starta.
 - Prava Android/iOS aplikacija (npr. Capacitor), zbog GPS-a u pozadini.

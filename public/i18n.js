@@ -46,7 +46,7 @@
         splitLbl: 'Međuvreme', autoSplit: 'Automatsko međuvreme na pola rute', noRuns: 'Još nema vožnji na ovoj ruti.', avg: 'prosek',
         clearHistory: 'Obriši istoriju', jumpTag: 'prerani start', secSpeed: 'Upozorenje na brzinu', speedWarn: 'Upozori kad ulaziš prebrzo u krivinu',
         warnOff: 'Isključeno', warnCalm: 'Mirna vožnja', warnSport: 'Sportska vožnja',
-        voiceSel: 'Glas', voiceAuto: 'Automatski (najbolji dostupni)', voiceMine: 'Moj snimljeni glas', pitch: 'Visina glasa',
+        voiceSel: 'Glas', voiceAuto: 'Automatski (najbolji dostupni)', voiceAi: 'AI glas (ugrađeni)', voiceMine: 'Moj snimljeni glas', pitch: 'Visina glasa',
         myVoice: 'Snimi svoj glas', myVoiceHint: 'Snimi svaku reč jednom. Aplikacija ih spaja u rečenice i zvuči kao pravi suvozač. Dodirni Snimi, izgovori reč jasno i brzo, pa dodirni Stop.',
         rec: 'Snimi', play: 'Pusti', recordedCount: 'snimljeno', micErr: 'Mikrofon nije dostupan. Dozvoli aplikaciji pristup mikrofonu.',
         missingClips: 'Nedostaje {n} snimaka — za te rečenice koristi se sintetički glas.',
@@ -94,7 +94,7 @@
         splitLbl: 'Split', autoSplit: 'Automatic split at half distance', noRuns: 'No runs on this route yet.', avg: 'avg',
         clearHistory: 'Clear history', jumpTag: 'jump start', secSpeed: 'Speed warning', speedWarn: 'Warn when entering a corner too fast',
         warnOff: 'Off', warnCalm: 'Relaxed', warnSport: 'Sporty',
-        voiceSel: 'Voice', voiceAuto: 'Automatic (best available)', voiceMine: 'My recorded voice', pitch: 'Voice pitch',
+        voiceSel: 'Voice', voiceAuto: 'Automatic (best available)', voiceAi: 'AI voice (built-in)', voiceMine: 'My recorded voice', pitch: 'Voice pitch',
         myVoice: 'Record your voice', myVoiceHint: 'Record each word once. The app joins them into calls, like a real co-driver. Tap Record, say the word clearly and quickly, then tap Stop.',
         rec: 'Record', play: 'Play', recordedCount: 'recorded', micErr: 'Microphone unavailable. Allow the app to use the microphone.',
         missingClips: '{n} recordings missing — those calls use the synthetic voice.',
@@ -142,7 +142,7 @@
         splitLbl: 'Zwischenzeit', autoSplit: 'Automatische Zwischenzeit bei halber Strecke', noRuns: 'Noch keine Fahrten auf dieser Route.', avg: 'Ø',
         clearHistory: 'Verlauf löschen', jumpTag: 'Frühstart', secSpeed: 'Tempowarnung', speedWarn: 'Warnen, wenn du zu schnell in eine Kurve fährst',
         warnOff: 'Aus', warnCalm: 'Ruhig', warnSport: 'Sportlich',
-        voiceSel: 'Stimme', voiceAuto: 'Automatisch (beste verfügbare)', voiceMine: 'Meine aufgenommene Stimme', pitch: 'Tonhöhe',
+        voiceSel: 'Stimme', voiceAuto: 'Automatisch (beste verfügbare)', voiceAi: 'KI-Stimme (integriert)', voiceMine: 'Meine aufgenommene Stimme', pitch: 'Tonhöhe',
         myVoice: 'Eigene Stimme aufnehmen', myVoiceHint: 'Nimm jedes Wort einmal auf. Die App setzt sie zu Ansagen zusammen, wie ein echter Beifahrer. Tippe auf Aufnehmen, sprich das Wort klar und schnell, dann Stopp.',
         rec: 'Aufnehmen', play: 'Abspielen', recordedCount: 'aufgenommen', micErr: 'Mikrofon nicht verfügbar. Mikrofonzugriff erlauben.',
         missingClips: '{n} Aufnahmen fehlen — diese Ansagen nutzen die Computerstimme.',
@@ -190,7 +190,7 @@
         splitLbl: 'Intermedio', autoSplit: 'Intermedio automatico a metà percorso', noRuns: 'Ancora nessuna prova su questo percorso.', avg: 'media',
         clearHistory: 'Cancella storico', jumpTag: 'partenza anticipata', secSpeed: 'Avviso velocità', speedWarn: 'Avvisa se entri troppo veloce in curva',
         warnOff: 'Spento', warnCalm: 'Tranquillo', warnSport: 'Sportivo',
-        voiceSel: 'Voce', voiceAuto: 'Automatica (la migliore disponibile)', voiceMine: 'La mia voce registrata', pitch: 'Tono della voce',
+        voiceSel: 'Voce', voiceAuto: 'Automatica (la migliore disponibile)', voiceAi: 'Voce IA (integrata)', voiceMine: 'La mia voce registrata', pitch: 'Tono della voce',
         myVoice: 'Registra la tua voce', myVoiceHint: "Registra ogni parola una volta. L'app le unisce come un vero navigatore. Tocca Registra, di' la parola in modo chiaro e veloce, poi Stop.",
         rec: 'Registra', play: 'Ascolta', recordedCount: 'registrate', micErr: "Microfono non disponibile. Consenti l'accesso al microfono.",
         missingClips: 'Mancano {n} registrazioni — per quelle note si usa la voce sintetica.',
@@ -238,7 +238,7 @@
         splitLbl: 'Parcial', autoSplit: 'Parcial automático a mitad de ruta', noRuns: 'Aún no hay tiempos en esta ruta.', avg: 'media',
         clearHistory: 'Borrar historial', jumpTag: 'salida anticipada', secSpeed: 'Aviso de velocidad', speedWarn: 'Avisar si entras demasiado rápido en una curva',
         warnOff: 'Apagado', warnCalm: 'Tranquilo', warnSport: 'Deportivo',
-        voiceSel: 'Voz', voiceAuto: 'Automática (la mejor disponible)', voiceMine: 'Mi voz grabada', pitch: 'Tono de voz',
+        voiceSel: 'Voz', voiceAuto: 'Automática (la mejor disponible)', voiceAi: 'Voz IA (integrada)', voiceMine: 'Mi voz grabada', pitch: 'Tono de voz',
         myVoice: 'Graba tu voz', myVoiceHint: 'Graba cada palabra una vez. La app las une como un copiloto de verdad. Pulsa Grabar, di la palabra clara y rápida, y pulsa Parar.',
         rec: 'Grabar', play: 'Escuchar', recordedCount: 'grabadas', micErr: 'Micrófono no disponible. Permite el acceso al micrófono.',
         missingClips: 'Faltan {n} grabaciones — esas notas usan la voz sintética.',
@@ -286,7 +286,7 @@
         splitLbl: 'Intermédiaire', autoSplit: 'Intermédiaire automatique à mi-parcours', noRuns: 'Aucun passage sur cet itinéraire.', avg: 'moy.',
         clearHistory: "Effacer l'historique", jumpTag: 'départ anticipé', secSpeed: 'Alerte vitesse', speedWarn: 'Alerter si vous entrez trop vite dans un virage',
         warnOff: 'Désactivée', warnCalm: 'Tranquille', warnSport: 'Sportive',
-        voiceSel: 'Voix', voiceAuto: 'Automatique (la meilleure disponible)', voiceMine: 'Ma voix enregistrée', pitch: 'Hauteur de la voix',
+        voiceSel: 'Voix', voiceAuto: 'Automatique (la meilleure disponible)', voiceAi: 'Voix IA (intégrée)', voiceMine: 'Ma voix enregistrée', pitch: 'Hauteur de la voix',
         myVoice: 'Enregistrer votre voix', myVoiceHint: "Enregistrez chaque mot une fois. L'app les assemble comme un vrai copilote. Touchez Enregistrer, dites le mot clairement et vite, puis Stop.",
         rec: 'Enregistrer', play: 'Écouter', recordedCount: 'enregistrés', micErr: "Micro indisponible. Autorisez l'accès au micro.",
         missingClips: '{n} enregistrements manquent — ces notes utilisent la voix de synthèse.',
@@ -302,7 +302,7 @@
       secMap: 'Mapa', secVoiceSound: 'Glas i zvuk', secCurves: 'Krivine', secComfort: 'Udobna brzina po jačini', secLeadDist: 'Najava krivina', secStats: 'Statistika',
       darkMap: 'Tamna mapa', darkMapD: 'Mapa u tamnim bojama umesto obične',
       perfMode: 'Režim performansi', perfModeD: 'Mreža umesto mape tokom vožnje i pregleda ruta. Glatkije i štedi bateriju',
-      persp: 'Perspektivni prikaz', perspD: 'Tokom vožnje mapa je nagnuta i okrenuta u pravcu vožnje, kao da gledaš iza auta',
+      persp: '3D mapa u vožnji', perspD: 'Tokom vožnje mapa je nagnuta i okreće se sa autom, pa uvek vidiš put ispred sebe',
       trackMode: 'Režim staze', trackModeD: 'Tokom vožnje samo bitno i krupnije: beleške, ruta na crnoj podlozi, napredak i vreme',
       offline: 'Mape bez interneta', offlineD: 'Sačuvane rute i beleške rade bez interneta. Delovi mape koje si već gledao ostaju sačuvani.',
       offlineNote: 'OpenStreetMap ne dozvoljava masovno preuzimanje mapa, pa se čuvaju samo delovi koje si već video. Za vožnju bez signala uključi Režim staze — tada mapa nije potrebna.',
@@ -321,7 +321,7 @@
       secMap: 'Map', secVoiceSound: 'Voice and sound', secCurves: 'Corners', secComfort: 'Comfort speed by severity', secLeadDist: 'Corner calls', secStats: 'Statistics',
       darkMap: 'Dark map', darkMapD: 'Use a map with dark colours instead of the normal map',
       perfMode: 'Performance mode', perfModeD: 'Shows a grid instead of the map while driving and viewing routes. Smoother and saves battery',
-      persp: 'Perspective view', perspD: 'While driving, the map is tilted and turned in the driving direction, as seen from behind the car',
+      persp: '3D map while driving', perspD: 'While driving, the map is tilted and turns with the car, so you always see the road ahead',
       trackMode: 'Track mode', trackModeD: 'While driving, only the essentials and bigger: notes, route on a black background, progress and time',
       offline: 'Maps without internet', offlineD: 'Saved routes and pace notes work offline. Map areas you have already viewed stay stored.',
       offlineNote: "OpenStreetMap doesn't allow bulk map downloads, so only areas you've already viewed are kept. For driving without signal, turn on Track mode — no map is needed then.",
@@ -340,7 +340,7 @@
       secMap: 'Karte', secVoiceSound: 'Stimme und Ton', secCurves: 'Kurven', secComfort: 'Komfortgeschwindigkeit je Kurve', secLeadDist: 'Kurvenansage', secStats: 'Statistik',
       darkMap: 'Dunkle Karte', darkMapD: 'Karte in dunklen Farben statt der normalen Karte',
       perfMode: 'Leistungsmodus', perfModeD: 'Raster statt Karte beim Fahren und Anzeigen von Routen. Flüssiger und spart Akku',
-      persp: 'Perspektivansicht', perspD: 'Beim Fahren ist die Karte geneigt und in Fahrtrichtung gedreht, wie von hinter dem Auto',
+      persp: '3D-Karte beim Fahren', perspD: 'Beim Fahren ist die Karte geneigt und dreht sich mit dem Auto, sodass du immer die Straße vor dir siehst',
       trackMode: 'Streckenmodus', trackModeD: 'Beim Fahren nur das Wichtigste und größer: Ansagen, Route auf Schwarz, Fortschritt und Zeit',
       offline: 'Karten ohne Internet', offlineD: 'Gespeicherte Routen und Aufschriebe funktionieren offline. Bereits angesehene Kartenteile bleiben gespeichert.',
       offlineNote: 'OpenStreetMap erlaubt keine Massen-Downloads, daher bleiben nur bereits angesehene Bereiche gespeichert. Ohne Empfang den Streckenmodus einschalten — dann braucht es keine Karte.',
@@ -359,7 +359,7 @@
       secMap: 'Mappa', secVoiceSound: 'Voce e suoni', secCurves: 'Curve', secComfort: 'Velocità di comfort per gravità', secLeadDist: 'Annuncio curve', secStats: 'Statistiche',
       darkMap: 'Mappa scura', darkMapD: 'Mappa con colori scuri invece di quella normale',
       perfMode: 'Modalità prestazioni', perfModeD: 'Griglia al posto della mappa durante la guida e la visione dei percorsi. Più fluida e risparmia batteria',
-      persp: 'Vista prospettica', perspD: "Durante la guida la mappa è inclinata e ruotata nella direzione di marcia, come da dietro l'auto",
+      persp: 'Mappa 3D durante la guida', perspD: "Durante la guida la mappa è inclinata e ruota con l'auto, così vedi sempre la strada davanti a te",
       trackMode: 'Modalità pista', trackModeD: "Durante la guida solo l'essenziale e più grande: note, percorso su sfondo nero, avanzamento e tempo",
       offline: 'Mappe senza internet', offlineD: 'Percorsi e note salvati funzionano offline. Le zone della mappa già viste restano salvate.',
       offlineNote: 'OpenStreetMap non consente download massivi, quindi restano salvate solo le zone già viste. Senza segnale attiva la Modalità pista: la mappa non serve.',
@@ -378,7 +378,7 @@
       secMap: 'Mapa', secVoiceSound: 'Voz y sonido', secCurves: 'Curvas', secComfort: 'Velocidad cómoda por severidad', secLeadDist: 'Aviso de curvas', secStats: 'Estadísticas',
       darkMap: 'Mapa oscuro', darkMapD: 'Usa un mapa con colores oscuros en lugar del normal',
       perfMode: 'Modo rendimiento', perfModeD: 'Muestra una cuadrícula en lugar del mapa al conducir y ver rutas. Más fluido y ahorra batería',
-      persp: 'Vista en perspectiva', perspD: 'Al conducir, el mapa se inclina y gira en la dirección de marcha, como visto desde detrás del coche',
+      persp: 'Mapa 3D al conducir', perspD: 'Al conducir, el mapa se inclina y gira con el coche, así siempre ves la carretera por delante',
       trackMode: 'Modo circuito', trackModeD: 'Al conducir, solo lo esencial y más grande: notas, ruta sobre fondo negro, progreso y tiempo',
       offline: 'Mapas sin internet', offlineD: 'Las rutas y notas guardadas funcionan sin conexión. Las zonas del mapa que ya viste quedan guardadas.',
       offlineNote: 'OpenStreetMap no permite descargas masivas, así que solo se guardan las zonas ya vistas. Sin cobertura, activa el Modo circuito: no necesita mapa.',
@@ -397,7 +397,7 @@
       secMap: 'Carte', secVoiceSound: 'Voix et son', secCurves: 'Virages', secComfort: 'Vitesse confortable par sévérité', secLeadDist: 'Annonce des virages', secStats: 'Statistiques',
       darkMap: 'Carte sombre', darkMapD: 'Utiliser une carte aux couleurs sombres au lieu de la carte normale',
       perfMode: 'Mode performance', perfModeD: 'Affiche une grille au lieu de la carte en roulant et en consultant les itinéraires. Plus fluide et économise la batterie',
-      persp: 'Vue en perspective', perspD: 'En roulant, la carte est inclinée et tournée dans le sens de la marche, comme vue de derrière la voiture',
+      persp: 'Carte 3D en roulant', perspD: 'En roulant, la carte est inclinée et tourne avec la voiture : vous voyez toujours la route devant vous',
       trackMode: 'Mode circuit', trackModeD: "En roulant, seulement l'essentiel en plus grand : notes, itinéraire sur fond noir, progression et temps",
       offline: 'Cartes sans internet', offlineD: 'Les itinéraires et notes enregistrés fonctionnent hors ligne. Les zones de carte déjà vues restent enregistrées.',
       offlineNote: "OpenStreetMap n'autorise pas le téléchargement massif ; seules les zones déjà vues sont gardées. Sans réseau, activez le Mode circuit : la carte n'est alors pas nécessaire.",
@@ -563,6 +563,28 @@
     }
   };
   Object.keys(STG).forEach(function (k) { Object.assign(LANGS[k].ui, STG[k]); });
+
+  /* jačina GPS signala */
+  var GPS = {
+    sr: { gpsLost: 'GPS signal je izgubljen. Čekam da se vrati…', gpsWeak: 'Slab GPS (±{n} m). Najave mogu da budu neprecizne.', gpsWeakStart: 'Slab GPS (±{n} m). Sačekaj bolji signal pre starta.', gpsHold: 'Slab GPS (±{n} m) — odbrojavanje čeka bolji signal', gpsWeakSay: 'Slab GPS signal' },
+    en: { gpsLost: 'GPS signal lost. Waiting for it to return…', gpsWeak: 'Weak GPS (±{n} m). Calls may be inaccurate.', gpsWeakStart: 'Weak GPS (±{n} m). Wait for a better signal before you start.', gpsHold: 'Weak GPS (±{n} m) — the countdown is waiting for a better signal', gpsWeakSay: 'Weak GPS signal' },
+    de: { gpsLost: 'GPS-Signal verloren. Warte auf Empfang…', gpsWeak: 'Schwaches GPS (±{n} m). Ansagen können ungenau sein.', gpsWeakStart: 'Schwaches GPS (±{n} m). Warte vor dem Start auf besseren Empfang.', gpsHold: 'Schwaches GPS (±{n} m) — der Countdown wartet auf besseren Empfang', gpsWeakSay: 'Schwaches GPS-Signal' },
+    it: { gpsLost: 'Segnale GPS perso. In attesa che ritorni…', gpsWeak: 'GPS debole (±{n} m). Le note possono essere imprecise.', gpsWeakStart: 'GPS debole (±{n} m). Aspetta un segnale migliore prima di partire.', gpsHold: 'GPS debole (±{n} m) — il conto alla rovescia attende un segnale migliore', gpsWeakSay: 'Segnale GPS debole' },
+    es: { gpsLost: 'Señal GPS perdida. Esperando a que vuelva…', gpsWeak: 'GPS débil (±{n} m). Los avisos pueden ser imprecisos.', gpsWeakStart: 'GPS débil (±{n} m). Espera una señal mejor antes de salir.', gpsHold: 'GPS débil (±{n} m) — la cuenta atrás espera una señal mejor', gpsWeakSay: 'Señal GPS débil' },
+    fr: { gpsLost: 'Signal GPS perdu. En attente de son retour…', gpsWeak: 'GPS faible (±{n} m). Les annonces peuvent être imprécises.', gpsWeakStart: 'GPS faible (±{n} m). Attendez un meilleur signal avant de partir.', gpsHold: 'GPS faible (±{n} m) — le compte à rebours attend un meilleur signal', gpsWeakSay: 'Signal GPS faible' }
+  };
+  Object.keys(GPS).forEach(function (k) { Object.assign(LANGS[k].ui, GPS[k]); });
+
+  /* verzija aplikacije */
+  var UPD = {
+    sr: { version: 'Verzija', updReady: 'Stigla je nova verzija. Zatvori aplikaciju i ponovo je otvori.' },
+    en: { version: 'Version', updReady: 'A new version is ready. Close the app and open it again.' },
+    de: { version: 'Version', updReady: 'Eine neue Version ist bereit. App schließen und wieder öffnen.' },
+    it: { version: 'Versione', updReady: "È pronta una nuova versione. Chiudi l'app e riaprila." },
+    es: { version: 'Versión', updReady: 'Hay una nueva versión. Cierra la aplicación y vuelve a abrirla.' },
+    fr: { version: 'Version', updReady: "Une nouvelle version est prête. Fermez l'application puis rouvrez-la." }
+  };
+  Object.keys(UPD).forEach(function (k) { Object.assign(LANGS[k].ui, UPD[k]); });
 
   var COMMON = { cdReady: 'Ready', cdGo: 'Go!' };
   var HAZARDS = ['pothole', 'gravel', 'crest', 'bump', 'narrow', 'bridge', 'dontcut', 'slippery'];

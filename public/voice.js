@@ -1,13 +1,16 @@
 /* Suvozač — glas.
  * 1) Sintetički glas (Web Speech): bira najkvalitetniji dostupni glas za jezik.
- * 2) "Moj snimljeni glas": snimci pojedinačnih reči (IndexedDB), sečenje tišine, spajanje bez pauza. */
+ * 2) "AI glas (ugrađeni)": gotovi snimci iz voices/<jezik>/, spisak je u voices/voices.json.
+ * 3) "Moj snimljeni glas": snimci pojedinačnih reči (IndexedDB), sečenje tišine, spajanje bez pauza. */
 (function (root) {
   'use strict';
 
   var S = null;            // podešavanja (postavlja app)
   var ctx = null;          // AudioContext
   var voices = [];
-  var buffers = {};        // 'sr:L' -> AudioBuffer (isečen)
+  var buffers = {};        // 'sr:L' (moj glas) ili 'ai:sr:L' (ugrađeni) -> AudioBuffer (isečen)
+  var packs = {};          // ugrađeni glas: 'sr' -> [ključevi], iz voices/voices.json
+  var packsP = null, waitT = null;
   var keysByLang = {};     // 'sr' -> {key:true}
   var playingUntil = 0;
   var sources = [];
@@ -50,7 +53,7 @@
   }
   function pickVoice(l) {
     var list = listVoices(l);
-    if (S && S.voiceName && S.voiceName !== 'auto' && S.voiceName !== 'mine') {
+    if (S && S.voiceName && S.voiceName !== 'auto' && S.voiceName !== 'ai' && S.voiceName !== 'mine') {
       for (var i = 0; i < list.length; i++) if (list[i].name === S.voiceName) return list[i];
     }
     return list[0] || null;
@@ -58,6 +61,10 @@
 
   function speakText(text, onFail) {
     if (!root.speechSynthesis) return false;
+    // ako se upravo pušta najava iz snimaka, sačekaj da se završi (da se dva glasa ne preklope)
+    clearTimeout(waitT);
+    var left = ctx && ctx.state === 'running' ? playingUntil - ctx.currentTime : 0;
+    if (left > 0.05) { waitT = setTimeout(function () { speakText(text, onFail); }, left * 1000); return true; }
     var u = new SpeechSynthesisUtterance(text);
     var v = pickVoice(S.lang);
     if (v) { u.voice = v; u.lang = v.lang; } else u.lang = langPrefs(S.lang)[0];
@@ -120,15 +127,36 @@
     }).catch(function () {});
   }
 
-  function decodeTrim(blob) {
+  /* ugrađeni AI glas: učitaj spisak, pa snimke za jezik. Ako nečega nema, te najave idu sintetičkim glasom. */
+  function loadPack(l) {
+    packsP = packsP || fetch('voices/voices.json').then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (j) { packs = j; }).catch(function () { packsP = null; });
+    return packsP.then(function () {
+      return Promise.all((packs[l] || []).map(function (key) {
+        var id = 'ai:' + l + ':' + key;
+        if (buffers[id]) return null;
+        return fetch('voices/' + l + '/' + key + '.mp3').then(function (r) { if (!r.ok) throw new Error(r.status); return r.blob(); })
+          .then(function (b) { return decodeTrim(b, 0.02); }).then(function (b) { if (b) buffers[id] = b; }).catch(function () {});
+      }));
+    });
+  }
+  function hasPack(l) { return !!(packs[l] && packs[l].length); }
+  /* odakle se puštaju snimci: 'ai:' ugrađeni, '' moj glas, null = sintetički glas */
+  function clipSource() {
+    if (S.voiceName === 'mine') return '';
+    return S.voiceName === 'ai' && hasPack(S.lang) ? 'ai:' : null;
+  }
+
+  function decodeTrim(blob, rel) {
     var c = audio(); if (!c || !blob) return Promise.resolve(null);
     return blob.arrayBuffer().then(function (ab) {
       return new Promise(function (res, rej) { c.decodeAudioData(ab, res, rej); });
-    }).then(trim);
+    }).then(function (b) { return trim(b, rel); });
   }
 
-  /* seče tišinu na početku i kraju i izjednačava jačinu */
-  function trim(buf) {
+  /* seče tišinu na početku i kraju i izjednačava jačinu.
+     rel: prag tišine u odnosu na najglasniji deo (ugrađeni snimci su čisti, pa je niži i ne seče tiho „š“ i „t“) */
+  function trim(buf, rel) {
     var c = audio(), sr = buf.sampleRate, d = buf.getChannelData(0);
     var frame = Math.round(sr * 0.01), n = Math.floor(d.length / frame), env = new Float32Array(n), peak = 0;
     for (var i = 0; i < n; i++) {
@@ -137,7 +165,7 @@
       env[i] = Math.sqrt(s / frame);
       if (env[i] > peak) peak = env[i];
     }
-    var thr = Math.max(0.01, peak * 0.1), a = 0, b = n - 1;
+    var thr = rel ? peak * rel : Math.max(0.01, peak * 0.1), a = 0, b = n - 1;
     while (a < n && env[a] < thr) a++;
     while (b > a && env[b] < thr) b--;
     var start = Math.max(0, (a - 3) * frame), end = Math.min(d.length, (b + 5) * frame);
@@ -198,9 +226,9 @@
     sources.forEach(function (s) { try { s.stop(); } catch (e) {} });
     sources = []; playingUntil = 0;
   }
-  function playKeys(keys) {
+  function playKeys(keys, src) {
     var c = audio(); if (!c) return false;
-    var l = S.lang, list = [];
+    var l = (src || '') + S.lang, list = [];
     for (var i = 0; i < keys.length; i++) {
       if (keys[i] === ',') { list.push(','); continue; }
       var b = buffers[l + ':' + keys[i]];
@@ -208,6 +236,7 @@
       list.push(b);
     }
     stopClips(); // nova najava ima prednost
+    if (root.speechSynthesis && speechSynthesis.speaking) speechSynthesis.cancel();
     var t = c.currentTime + 0.03;
     var gain = c.createGain(); gain.gain.value = S.volume; gain.connect(c.destination);
     var rate = Math.max(0.8, Math.min(1.3, S.rate || 1));
@@ -222,32 +251,33 @@
     return true;
   }
 
-  /* Glavna funkcija: govori niz tokena (moj glas ako su svi snimci tu, inače sintetički) */
+  /* Glavna funkcija: govori niz tokena (snimci ako su svi tu, inače sintetički) */
   function speakTokens(tokens) {
-    if (S.voiceName === 'mine') {
+    var src = clipSource();
+    if (src != null) {
       var keys = [], ok = true;
       tokens.forEach(function (t) {
         if (t.p) { keys.push(','); return; }
         var k = I18N.clipKey(t);
         if (!k) ok = false; else keys.push(k);
       });
-      if (ok && playKeys(keys)) return true;
+      if (ok && playKeys(keys, src)) return true;
     }
     speakText(I18N.tokensText(tokens, S.lang));
     return false;
   }
-  function missing(l) {
+  function missing(l, src) {
     var count = 0;
-    I18N.recordList(l).forEach(function (g) { g.items.forEach(function (it) { if (!hasClip(l, it.key)) count++; }); });
+    I18N.recordList(l).forEach(function (g) { g.items.forEach(function (it) { if (!hasClip((src || '') + l, it.key)) count++; }); });
     return count;
   }
-  function cancel() { stopClips(); if (root.speechSynthesis) speechSynthesis.cancel(); }
+  function cancel() { clearTimeout(waitT); stopClips(); if (root.speechSynthesis) speechSynthesis.cancel(); }
 
   root.Voice = {
     init: function (settings) { S = settings; },
     audio: audio, listVoices: listVoices, pickVoice: pickVoice, voicesLoaded: function () { return voices.length > 0; },
     speakText: speakText, speakTokens: speakTokens, cancel: cancel,
-    loadLang: loadLang, startRecording: startRecording, stopRecording: stopRecording, isRecording: isRecording,
+    loadLang: loadLang, loadPack: loadPack, hasPack: hasPack, clipSource: clipSource, startRecording: startRecording, stopRecording: stopRecording, isRecording: isRecording,
     saveClip: saveClip, removeClip: removeClip, hasClip: hasClip, playKeys: playKeys, missing: missing
   };
 })(typeof self !== 'undefined' ? self : this);

@@ -82,7 +82,7 @@
 
 <!-- Snimanje rute vožnjom -->
 <section id="recBar" class="sheet" hidden>
-  <h2 class="recTitle"><span class="dot"></span><span data-i18n="recording"></span></h2>
+  <h2 class="recTitle"><span class="dot"></span><span data-i18n="recording"></span><span id="recInd" class="gpsind"></span></h2>
   <p class="hint" data-i18n="recHint"></p>
   <div class="stats">
     <div><b id="recKm">0.00</b><span>km</span></div>
@@ -98,8 +98,11 @@
 
 <!-- Vožnja -->
 <section id="drive" hidden>
+  <div id="haze"></div>
+  <div id="car"><div id="carAcc"></div><svg viewBox="0 0 52 52"><path d="M26 5 45 45 26 36 7 45z" fill="#2d8cff" stroke="#fff" stroke-width="4" stroke-linejoin="round"/></svg></div>
   <div id="progress"><i id="progBar"></i></div>
   <div id="callCard">
+    <div id="gpsInd" class="gpsind" hidden></div>
     <div id="callDist">—</div>
     <div id="callText"></div>
     <div id="callNext"></div>
@@ -241,6 +244,7 @@
 
     <button type="button" id="btnReset" class="slant danger-o" data-i18n="resetAll"></button>
     <p class="safety" data-i18n="safety"></p>
+    <p id="appVer" class="tip"></p>
   </div>
 </section>
 

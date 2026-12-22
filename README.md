@@ -59,6 +59,12 @@ Druga mogućnost je GitHub Pages: napravi repozitorijum, ubaci fajlove i uključ
    - **Ekran**: drži ekran upaljen tokom vožnje
    - „Vrati podrazumevano“ vraća sve na početne vrednosti
 
+## GPS signal
+
+- **Pokazivač** (crtice gore desno tokom vožnje i pri snimanju rute): zeleno = dobar, žuto = srednji, crveno = slab ili ga nema. Broj ispod (npr. ±6 m) je moguća greška položaja, a na mapi je to plavi krug oko tebe.
+- **Nadoknada kašnjenja**: GPS javlja položaj otprilike jednom u sekundi. Između toga aplikacija procenjuje iz brzine gde si, pa najave ne kasne. Štoperica i statistika koriste samo prave GPS položaje, ne procenu.
+- **Slab GPS pre starta** (greška veća od 25 m): aplikacija to napiše i izgovori, a automatsko odbrojavanje čeka bolji signal. Ako ne želiš da čekaš, pritisni „Kreni odbrojavanje“.
+
 ## Štoperica od A do B
 
 - Kad stigneš u tačku A, aplikacija prikaže „Na startu“.
@@ -72,6 +78,7 @@ Druga mogućnost je GitHub Pages: napravi repozitorijum, ubaci fajlove i uključ
 
 ## Glas
 
+- **AI glas (ugrađeni)**: gotovi snimci na srpskom i engleskom, dolaze uz aplikaciju i rade i bez interneta. Za ta dva jezika je ovo podrazumevani glas. Menja se u Podešavanja → Glas i zvuk → Glas. Vremena, međuvremena i tvoje sopstvene napomene i dalje izgovara sintetički glas telefona, jer za njih nema snimaka.
 - **Automatski izbor glasa**: aplikacija bira najkvalitetniji glas na telefonu (prednost imaju „Natural/Neural/Premium“ i Google glasovi). U Podešavanjima → Glas možeš i ručno da ga izabereš. ☁ znači da glasu treba internet; ako ga nema, aplikacija sama prelazi na glas sa telefona.
 - Najave su kraće i bez nepotrebnih pauza („200 oštra desno pa blaga levo“). Podesivi su brzina, visina i jačina glasa.
 - **Moj snimljeni glas**: Podešavanja → Snimi svoj glas. Svaku reč (udaljenosti, brojeve, krivine, napomene…) snimiš jednom; aplikacija sama seče tišinu i izjednačava jačinu, pa reči spaja bez pauza. Zatim u „Glas“ izaberi „Moj snimljeni glas“. Ako neka reč nije snimljena, ta najava ide sintetičkim glasom. Za kvalitetniji Android glas: Podešavanja telefona → Pretvaranje teksta u govor → Google → preuzmi glas visokog kvaliteta.
@@ -98,7 +105,7 @@ Druga mogućnost je GitHub Pages: napravi repozitorijum, ubaci fajlove i uključ
 Podešavanja su posebna stranica, a svaka oblast ima svoj padajući meni:
 
 - **Jezik**: izbor jezika (isto kao dugme sa globusom).
-- **Mapa**: tamna mapa · režim performansi (mreža umesto mape, štedi bateriju) · perspektivni prikaz (mapa nagnuta i okrenuta u pravcu vožnje) · režim staze (samo beleške, ruta na crnoj podlozi, traka napretka i vreme, sve krupnije) · mape bez interneta.
+- **Mapa**: tamna mapa · režim performansi (mreža umesto mape, štedi bateriju) · 3D mapa u vožnji (uključena od početka: mapa je nagnuta i okreće se sa autom, pa uvek vidiš put i boje krivina ispred sebe) · režim staze (samo beleške, ruta na crnoj podlozi, traka napretka i vreme, sve krupnije) · mape bez interneta.
 - **Glas i zvuk**: glas, snimanje sopstvenog glasa, način čitanja, brzina, visina i jačina glasa, udaljenost, raskrsnice, brze krivine, bip, probni glas.
 - **Krivine**: preciznost rute (razmak tačaka 3–10 m) i najveći radijus koji se još računa kao krivina (300–2000 m).
 - **Udobna brzina po jačini**: za svaku jačinu (1–6) brzina kojom ti je udobno da je prođeš. Koristi se za upozorenje i simulaciju.
@@ -107,6 +114,7 @@ Podešavanja su posebna stranica, a svaka oblast ima svoj padajući meni:
 - **Štoperica**: štoperica, odbrojavanje, automatsko odbrojavanje, automatsko međuvreme.
 - **Statistika**: da li se računa i simulacija, brisanje statistike.
 - **Ekran**: drži ekran upaljen.
+- Na dnu Podešavanja piše **broj verzije**. Kad izađe nova, aplikacija je sama preuzme i osveži se.
 
 ## Statistika (dugme sa stubićima)
 
@@ -133,6 +141,7 @@ Dodaci: duga, zatvara se, otvara se, pažnja (oštra krivina posle dugog pravca)
 - `pacenotes.js`: prepoznavanje krivina (radijus, ugao, klasifikacija). Pragovi su u `DEFAULTS` i u funkciji `analyze`.
 - `i18n.js`: jezici. Novi jezik dodaješ tako što kopiraš jedan blok i prevedeš ga.
 - `voice.js`: izbor glasa, snimanje i puštanje sopstvenog glasa.
+- `public/voices/sr/` i `public/voices/en/`: snimci AI glasa, jedan mp3 po reči (ime fajla je ključ iz `i18n.js`); `public/voices/voices.json` je spisak snimaka po jezicima.
 - `app.js`: mapa, rute, GPS, govor.
 - `sw.js` + `manifest.webmanifest`: instalacija na telefon i rad bez interneta.
 

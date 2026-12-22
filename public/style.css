@@ -254,8 +254,8 @@ body.recording .fab, body.recording #top, body.recording #plan { display: none; 
 #map.grid { background-color: #15181c; background-image: linear-gradient(#262b33 1px, transparent 1px), linear-gradient(90deg, #262b33 1px, transparent 1px); background-size: 40px 40px; }
 body.track #map { background: #000 !important; }
 body.track #map .leaflet-tile-pane { visibility: hidden; }
-body.persp #map { position: fixed; inset: auto; width: 180vmax; height: 180vmax; left: 50%; top: 50%; margin: -90vmax 0 0 -90vmax;
-  transform-origin: 50% 50%; transition: transform .25s linear; }
+body.persp #map { position: fixed; inset: auto; width: 200vmax; height: 200vmax; left: 50%; top: 50%; margin: -100vmax 0 0 -100vmax;
+  transform-origin: 50% 50%; pointer-events: none; will-change: transform; }
 #attrib { position: fixed; z-index: 1002; right: 6px; bottom: calc(var(--sheet-h, 190px) + 4px); font-size: 10px; color: #c9ced6; background: #000a; padding: 1px 5px; border-radius: 4px; }
 #progress { display: none; position: fixed; top: calc(4px + var(--safe-t)); left: 10px; right: 10px; height: 6px; background: #2c3038; border-radius: 3px; overflow: hidden; z-index: 3; }
 #progress i { display: block; height: 100%; width: 0; background: var(--acc); }
@@ -268,7 +268,8 @@ body.track .stats > div:not(#simBox) { display: none; }
 body.track #timerRow b { font-size: 46px; }
 .slrow.flat { border: 0; padding: 0; background: none; }
 body.track .leaflet-control-attribution, body.persp .leaflet-control-attribution { display: none; }
-body.persp .wp { transform: none; }
+body.persp { touch-action: none; }
+body.persp .me { display: none; }
 
 /* v5: deonice, profili, tabele */
 .tab2, .tab3 { background: none; min-height: 44px; color: var(--mute); }
@@ -335,4 +336,40 @@ table.lb { width: 100%; border-collapse: collapse; font-size: 15px; }
   #searchForm:not(.open) #q { display: none; }
   #searchForm.open { flex: 1; }
   #top:has(#searchForm.open) > .icon { display: none; }
+}
+
+/* v6: jačina GPS signala */
+.gpsind { display: grid; justify-items: center; gap: 3px; color: #2fd26b; }
+.gpsind .bars { display: flex; align-items: flex-end; gap: 3px; height: 18px; }
+.gpsind .bars i { width: 5px; border-radius: 1px; background: #444a55; }
+.gpsind .bars i:nth-child(1) { height: 6px; } .gpsind .bars i:nth-child(2) { height: 10px; }
+.gpsind .bars i:nth-child(3) { height: 14px; } .gpsind .bars i:nth-child(4) { height: 18px; }
+.gpsind.l1 .bars i:nth-child(-n+1), .gpsind.l2 .bars i:nth-child(-n+2), .gpsind.l3 .bars i:nth-child(-n+3), .gpsind.l4 .bars i { background: currentColor; }
+.gpsind.l2 { color: var(--acc); } .gpsind.l1, .gpsind.l0 { color: #ff6259; }
+.gpsind small { font-size: 12px; font-weight: 700; line-height: 1; }
+#gpsInd { position: absolute; top: 10px; right: 12px; }
+.recTitle .gpsind { margin-left: auto; }
+
+/* v7: 3D mapa u vožnji */
+#haze, #car { display: none; position: fixed; }
+#drive > #haze, #drive > #car { pointer-events: none; }
+body.persp #haze { display: block; left: 0; right: 0; top: 0; height: 46vh; background: linear-gradient(#121417 0 58%, #121417b0 70%, #12141700); }
+body.persp #car { display: block; left: 50%; width: 0; height: 0; }
+#car svg { position: absolute; left: -26px; top: -26px; width: 52px; height: 52px; transform: perspective(900px) rotateX(35deg); filter: drop-shadow(0 3px 5px #000a); }
+#carAcc { position: absolute; left: 0; top: 0; border-radius: 50%; background: #2d8cff2e; border: 1px solid #2d8cff99; }
+body.persp #cdBox { top: calc(180px + var(--safe-t)); transform: none; padding: 10px 14px; }
+body.persp #cdBig.ready { font-size: clamp(34px, 10vw, 60px); }
+body.persp #btnCountdown { min-height: 50px; }
+body.persp #cdBox.num { background: none; }
+body.persp #cdBox.num #cdBig { text-shadow: 0 0 6px #000, 0 2px 16px #000, 0 0 40px #000; }
+/* položen telefon: kartica i dugmad levo, mapa desno */
+@media (orientation: landscape) and (max-height: 520px) {
+  body.persp #callCard { right: auto; width: 43vw; padding: 8px 12px; }
+  body.persp #callDist { font-size: 42px; } body.persp #callText { font-size: 23px; margin-top: 2px; }
+  body.persp #callNext { font-size: 14px; margin-top: 2px; }
+  body.persp #driveBar { right: auto; width: calc(43vw + 20px); border-radius: 0 18px 0 0; padding-top: 6px; }
+  body.persp #timerRow b, body.persp .stats b { font-size: 24px; }
+  body.persp #driveBar .row > button { min-height: 44px; }
+  body.persp #cdBox { left: calc(43vw + 30px); top: 8px; }
+  body.persp #haze { height: 30vh; }
 }
