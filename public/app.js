@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = 10;   // isti broj kao VERSION u sw.js; vidi se na dnu Podešavanja
+  var APP_VERSION = 11;   // isti broj kao VERSION u sw.js; vidi se na dnu Podešavanja
   var OSRM = 'https://router.project-osrm.org/route/v1/driving/';
   var NOMINATIM = 'https://nominatim.openstreetmap.org/search';
   var SEV_COLOR = { 1: '#d0021b', 2: '#ff3b30', 3: '#ff8a00', 4: '#ffd400', 5: '#9bd34a', 6: '#2fbf71', R: '#4aa3ff', H: '#b26bff' };
@@ -57,8 +57,13 @@
   function W(k) { return L()[k]; }
   Voice.init(S);
   Voice.loadLang(S.lang);
-  Voice.loadPack(S.lang).then(function () { fillVoiceSelect(); });
+  Voice.loadPack(S.lang).then(function () { fillVoiceSelect(); showVersion(); });
 
+  /* dno Podešavanja: verzija i koliko je snimaka ugrađenog glasa učitano */
+  function showVersion() {
+    var n = 0; I18N.recordList(S.lang).forEach(function (g) { n += g.items.length; });
+    $('appVer').textContent = T('version') + ' ' + APP_VERSION + (Voice.hasPack(S.lang) ? ' · ' + T('voiceAi') + ' ' + (n - Voice.missing(S.lang, 'ai:')) + '/' + n : '');
+  }
   function applyLang() {
     document.documentElement.lang = S.lang;
     document.querySelectorAll('[data-i18n]').forEach(function (el) { el.textContent = T(el.getAttribute('data-i18n')); });
@@ -66,7 +71,7 @@
     $('toFinishLbl').textContent = 'km ' + T('finishIn');
     $('langCode').textContent = S.lang.toUpperCase();
     $('langName').textContent = L().name;
-    $('appVer').textContent = T('version') + ' ' + APP_VERSION;
+    showVersion();
     updateHint();
     if (state.result) { renderNotesList(); drawRouteLayers(); }
     renderAlts();
@@ -575,7 +580,7 @@
   function setLang(l) {
     S.lang = l; saveSettings(); voiceWarned = false;
     Voice.loadLang(S.lang).then(refreshVoiceCount);
-    Voice.loadPack(S.lang).then(function () { fillVoiceSelect(); });
+    Voice.loadPack(S.lang).then(function () { fillVoiceSelect(); showVersion(); });
     applyLang(); fillVoiceSelect(); renderLangLists(); buildSettingRows(); syncSettingsUI();
     if (hooks.onLang) hooks.onLang();
     sayText(W('ready'), true);
