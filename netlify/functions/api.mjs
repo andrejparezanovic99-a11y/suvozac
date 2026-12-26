@@ -8,6 +8,7 @@
  *  POST   /api/stages/:id/review          admin: {action: 'approve'|'reject', name?, kind?, target_kmh?}
  *  DELETE /api/stages/:id                 admin: brisanje deonice
  *  GET    /api/stages/:id/leaderboard     tabela: najbolja vožnja svakog vozača
+ *  GET    /api/stages/:id/runs            sve vožnje svih vozača (?offset=, po 100) + moje vožnje
  *  POST   /api/runs                       upis vremena {stage_id, time_ms, max_kmh, jump}
  */
 import { getDatabase } from '@netlify/database';
@@ -200,6 +201,27 @@ export async function handle(req, { db, user }) {
         }));
         const me = rows.find((r) => r.me) || null;
         return json({ stage: stageOut(stage, false), order, rows: rows.slice(0, 100), me });
+      }
+
+      // GET /api/stages/:id/runs — sva vremena ikad; isti redosled kao tabela (regularnost: najbliži zadatom vremenu)
+      if (parts[2] === 'runs' && method === 'GET') {
+        if (stage.status !== 'approved') return json({ total: 0, rows: [], mine: [] });
+        const offset = Math.min(1e6, Math.max(0, Math.floor(Number(url.searchParams.get('offset'))) || 0));
+        const reg = stage.kind === 'regularity';
+        const rows = reg
+          ? await sql`SELECT r.*, p.nickname, p.car FROM runs r JOIN profiles p ON p.user_id = r.user_id WHERE r.stage_id = ${id}
+                      ORDER BY r.diff_ms ASC, r.created_at ASC, r.id ASC LIMIT 100 OFFSET ${offset}`
+          : await sql`SELECT r.*, p.nickname, p.car FROM runs r JOIN profiles p ON p.user_id = r.user_id WHERE r.stage_id = ${id}
+                      ORDER BY r.time_ms ASC, r.created_at ASC, r.id ASC LIMIT 100 OFFSET ${offset}`;
+        const total = Number((await sql`SELECT COUNT(*) AS n FROM runs WHERE stage_id = ${id}`)[0].n);
+        const mine = user && !offset
+          ? await sql`SELECT * FROM runs WHERE stage_id = ${id} AND user_id = ${user.id} ORDER BY created_at DESC, id DESC LIMIT 500` : [];
+        const out = (r) => ({ time_ms: r.time_ms, diff_ms: r.diff_ms, avg_kmh: r.avg_kmh, jump: r.jump, date: r.created_at });
+        return json({
+          total,
+          rows: rows.map((r, i) => ({ rank: offset + i + 1, nickname: r.nickname, car: r.car, me: !!user && r.user_id === user.id, ...out(r) })),
+          mine: mine.map((r) => ({ max_kmh: r.max_kmh, ...out(r) })) // najveću brzinu vidi samo sam vozač
+        });
       }
     }
     return fail(405, 'method');

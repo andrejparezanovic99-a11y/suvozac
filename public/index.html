@@ -152,6 +152,11 @@
       <div class="accb"><div id="langList2" class="langs"></div></div>
     </details>
 
+    <details class="acc" name="set" id="offeredAcc">
+      <summary><span data-i18n="offered"></span></summary>
+      <div class="accb"><small class="intro" data-i18n="offeredD"></small><div id="offeredList" class="cards"></div></div>
+    </details>
+
     <details class="acc" name="set">
       <summary><span data-i18n="secMap"></span></summary>
       <div class="accb">
@@ -334,6 +339,22 @@
   </div>
 </section>
 
+<!-- Moja vremena na jednoj ruti (samo za korisnika) -->
+<section id="runsPage" class="page" hidden>
+  <header class="phead">
+    <button type="button" class="icon back" data-close="runsPage" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <h1 data-i18n="myTimes"></h1>
+  </header>
+  <div class="pbody">
+    <h2 id="runsName" class="rname"></h2>
+    <p class="tip" data-i18n="myTimesD"></p>
+    <div id="runsFacts" class="stfacts"></div>
+    <div id="runsSort" class="tabs"><button type="button" class="tab4 on" data-sort="new" data-i18n="sortNew"></button><button type="button" class="tab4" data-sort="best" data-i18n="sortBest"></button></div>
+    <div id="runsTable"></div>
+    <button type="button" id="btnClearHist" class="slant danger-o" data-i18n="clearHistory"></button>
+  </div>
+</section>
+
 <!-- Izbor jezika -->
 <dialog id="dlgLang">
   <form method="dialog" class="dlg">
@@ -385,18 +406,6 @@
       <button type="button" id="neDelete" class="danger" data-i18n="del"></button>
       <button value="cancel" class="ghost" data-i18n="cancel"></button>
       <button value="ok" class="primary" data-i18n="save"></button>
-    </div>
-  </form>
-</dialog>
-
-<!-- Istorija vožnji -->
-<dialog id="dlgHist">
-  <form method="dialog" class="dlg">
-    <h2 data-i18n="history"></h2>
-    <ol id="histList" class="list hist"></ol>
-    <div class="row">
-      <button type="button" id="btnClearHist" class="ghost" data-i18n="clearHistory"></button>
-      <button class="primary" data-i18n="close"></button>
     </div>
   </form>
 </dialog>

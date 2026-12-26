@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = 11;   // isti broj kao VERSION u sw.js; vidi se na dnu Podešavanja
+  var APP_VERSION = 12;   // isti broj kao VERSION u sw.js; vidi se na dnu Podešavanja
   var OSRM = 'https://router.project-osrm.org/route/v1/driving/';
   var NOMINATIM = 'https://nominatim.openstreetmap.org/search';
   var SEV_COLOR = { 1: '#d0021b', 2: '#ff3b30', 3: '#ff8a00', 4: '#ffd400', 5: '#9bd34a', 6: '#2fbf71', R: '#4aa3ff', H: '#b26bff' };
@@ -119,6 +119,7 @@
   /* učitavanje deonice sa servera kao rute (A i B se ne mogu pomerati) */
   function loadStage(st) {
     var c = st.coords;
+    newRoute();
     state.wps = [{ lat: c[0][0], lng: c[0][1] }, { lat: c[c.length - 1][0], lng: c[c.length - 1][1] }];
     state.routes = [{ distance: st.length_m, coords: c, steps: [], stage: { id: st.id, name: st.name, kind: st.kind, target_kmh: st.target_kmh, target_ms: st.target_ms, length_m: st.length_m } }];
     state.sel = 0; state.splits = []; state.mode = null; state.routeName = st.name;
@@ -223,11 +224,13 @@
 
   /* ================= rutiranje ================= */
   var routeSeq = 0;
+  /* ruta više nije ona sačuvana: dobija svoja vremena i svoj naziv */
+  function newRoute() { state.savedKey = null; state.routeName = ''; }
   function route() {
+    newRoute();
     if (state.wps.length < 2) return;
     var seq = ++routeSeq;
     var wasEdited = curRoute() && curRoute().edited;
-    state.routeName = null;
     state.loading = true; updateHint();
     var coords = state.wps.map(function (p) { return p.lng.toFixed(6) + ',' + p.lat.toFixed(6); }).join(';');
     var url = OSRM + coords + '?overview=full&geometries=geojson&steps=true' + (state.wps.length === 2 ? '&alternatives=3' : '');
@@ -314,7 +317,7 @@
     if (b) { map.closePopup(); openNoteEditor(+b.dataset.i); }
   });
 
-  function selectAlt(i) { state.sel = i; state.splits = []; showRoute(false); }
+  function selectAlt(i) { newRoute(); state.sel = i; state.splits = []; showRoute(false); }
 
   function renderAlts() {
     var box = $('alts');
@@ -477,6 +480,7 @@
   $('btnHazard').onclick = function () { setMode('hazard'); };
   $('btnSplit').onclick = function () { setMode('split'); }; // prvo ručno međuvreme zamenjuje automatsko
   $('btnClear').onclick = function () {
+    newRoute();
     state.wps = []; state.routes = []; state.result = null; state.mode = null; state.splits = [];
     drawWaypoints(); state.layers.clearLayers(); state.altLayers.clearLayers(); state.splitLayer.clearLayers();
     $('routeInfo').hidden = true; updateHint(); applyMapStyle();
@@ -507,74 +511,142 @@
   $('dlgName').addEventListener('close', function () {
     if ($('dlgName').returnValue !== 'ok') return;
     var name = $('routeName').value.trim() || new Date().toLocaleString(S.lang);
-    state.routeName = name;
-    var r = curRoute(), list = store('routes') || [];
-    list.unshift({ id: Date.now(), name: name, wps: state.wps, splits: state.splits,
+    var r = curRoute(), list = store('routes') || [], id = Date.now(), key = geoKey();
+    // ista ruta sačuvana ponovo deli vremena; druga ruta između istih tačaka dobija svoju tabelu
+    var twin = list.find(function (x) { return savedKey(x) === key; });
+    if (twin && JSON.stringify(twin.route.coords) !== JSON.stringify(r.coords)) key += '#' + id;
+    list.unshift({ id: id, name: name, key: key, wps: state.wps, splits: state.splits,
       route: { distance: r.distance, coords: r.coords, steps: r.steps, recorded: !!r.recorded, stage: r.stage || null, notes: r.edited ? state.result.notes : null } });
-    try { store('routes', list); toast(T('savedOk')); } catch (e) { toast('!'); }
+    try { store('routes', list); } catch (e) { toast(T('storeFull'), 5000); return; }
+    state.routeName = name; state.savedKey = key; nameRuns(key, name);
+    toast(T('savedOk'));
   });
   $('btnSaved').onclick = function () { renderSaved(); $('dlgSaved').showModal(); };
   function renderSaved() {
-    var list = store('routes') || [];
+    var list = store('routes') || [], all = store('times') || {};
     $('savedList').innerHTML = list.length ? list.map(function (r) {
-      return '<li><span>' + esc(r.name) + '<small>' + (r.route.distance / 1000).toFixed(1) + ' km' + (r.route.recorded ? ' · ' + esc(T('recorded')) : '') + '</small></span>' +
-        '<button type="button" class="primary" data-load="' + r.id + '">' + esc(T('load')) + '</button>' +
-        '<button type="button" class="ghost" data-del="' + r.id + '">' + esc(T('del')) + '</button></li>';
+      var rs = all[savedKey(r)] || [], best = fastest(rs);
+      return '<li class="svr"><span><b>' + esc(r.name) + '</b><small>' + (r.route.distance / 1000).toFixed(1) + ' km' + (r.route.recorded ? ' · ' + esc(T('recorded')) : '') +
+        ' · ' + rs.length + ' ' + esc(T('runsN')) + (best ? ' · ' + esc(T('best')) + ' ' + fmtTime(best.t) : '') + '</small></span>' +
+        '<div class="row"><button type="button" class="ghost" data-del="' + r.id + '">' + esc(T('del')) + '</button>' +
+        '<button type="button" class="secondary" data-times="' + r.id + '">' + esc(T('times')) + '</button>' +
+        '<button type="button" class="primary" data-load="' + r.id + '">' + esc(T('load')) + '</button></div></li>';
     }).join('') : '<li><span>' + esc(T('noSaved')) + '</span></li>';
   }
   $('savedList').addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b) return;
-    var list = store('routes') || [];
-    if (b.dataset.del) { store('routes', list.filter(function (r) { return String(r.id) !== b.dataset.del; })); renderSaved(); return; }
-    var r = list.find(function (x) { return String(x.id) === b.dataset.load; });
+    var list = store('routes') || [], id = b.dataset.del || b.dataset.load || b.dataset.times;
+    var r = list.find(function (x) { return String(x.id) === id; });
     if (!r) return;
+    if (b.dataset.del) {
+      confirmBox(T('delRoute').replace('{n}', r.name)).then(function (yes) {
+        if (yes) { store('routes', list.filter(function (x) { return x !== r; })); renderSaved(); }
+      });
+      return;
+    }
     $('dlgSaved').close();
+    if (b.dataset.times) { openRuns(savedKey(r), r.name, r.route.distance); return; }
     state.wps = r.wps; state.routes = [clone(r.route)]; state.sel = 0; state.mode = null; state.splits = r.splits || []; state.routeName = r.name;
     if (!state.routes[0].notes) delete state.routes[0].notes;
     if (!state.routes[0].stage) delete state.routes[0].stage;
+    state.savedKey = savedKey(r);
     showRoute(true);
   });
 
-  /* ================= istorija vožnji ================= */
-  function routeKey() {
+  /* ================= moja vremena (samo na ovom telefonu) =================
+     'times': { ključ rute: [vožnje] }, 'timeNames': { ključ: naziv }.
+     Vožnja: t vreme (ms), d datum, avg i max km/h, splits međuvremena, jump prerani start. */
+  var MAX_RUNS = 1000; // po ruti
+  function geoKey() {
     var w = state.wps; if (w.length < 2 || !state.result) return null;
     var a = w[0], b = w[w.length - 1];
     return [a.lat.toFixed(3), a.lng.toFixed(3), b.lat.toFixed(3), b.lng.toFixed(3), Math.round(state.result.route.length / 100)].join('|');
   }
+  function routeKey() { return state.savedKey || geoKey(); }
+  /* ključ sačuvane rute; rute sačuvane pre v12 ga nemaju, pa se traži po tačkama A i B i dužini (±100 m) */
+  function savedKey(r) {
+    if (r.key) return r.key;
+    var a = r.wps[0], b = r.wps[r.wps.length - 1], len = Math.round(r.route.distance / 100);
+    var ab = [a.lat.toFixed(3), a.lng.toFixed(3), b.lat.toFixed(3), b.lng.toFixed(3)].join('|') + '|';
+    var all = store('times') || {}, hit = null;
+    [0, 1, -1].forEach(function (d) { if (!hit && all[ab + (len + d)]) hit = ab + (len + d); });
+    r.key = hit || ab + len;
+    try { store('routes', (store('routes') || []).map(function (x) { return x.id === r.id ? Object.assign(x, { key: r.key }) : x; })); } catch (e) {}
+    return r.key;
+  }
+  function fastest(list) { return list.reduce(function (a, b) { return !a || b.t < a.t ? b : a; }, null); }
   function runs() { var k = routeKey(), all = store('times') || {}; return k ? (all[k] || []) : []; }
   function bestRun(sameSplits) {
-    var key = splitKey(), best = null;
-    runs().forEach(function (r) {
-      if (sameSplits && (r.splitKey !== key || !r.splits || !r.splits.length)) return;
-      if (!best || r.t < best.t) best = r;
-    });
-    return best;
+    var key = splitKey();
+    return fastest(runs().filter(function (r) { return !sameSplits || (r.splitKey === key && r.splits && r.splits.length); }));
   }
+  function nameRuns(k, name) { var names = store('timeNames') || {}; names[k] = name; try { store('timeNames', names); } catch (e) {} }
   function saveRun(run) {
     var k = routeKey(); if (!k) return false;
-    var all = store('times') || {}, prev = bestRun(false);
-    (all[k] = all[k] || []).push(run);
-    var names = store('timeNames') || {};
-    names[k] = state.routeName || names[k] || ((state.result.route.length / 1000).toFixed(1) + ' km');
-    try { store('timeNames', names); } catch (e) {}
-    all[k] = all[k].slice(-100);
-    try { store('times', all); } catch (e) {}
+    var all = store('times') || {}, prev = bestRun(false), names = store('timeNames') || {};
+    all[k] = (all[k] || []).concat(run).slice(-MAX_RUNS);
+    nameRuns(k, state.routeName || names[k] || ((state.result.route.length / 1000).toFixed(1) + ' km'));
+    try { store('times', all); } catch (e) { toast(T('storeFull'), 6000); }
     return !prev || run.t < prev.t;
   }
-  $('btnHistory').onclick = function () { renderHistory(); $('dlgHist').showModal(); };
-  function renderHistory() {
-    var list = runs().slice().reverse(), best = bestRun(false), len = state.result ? state.result.route.length : 0;
-    $('histList').innerHTML = list.length ? list.map(function (r) {
-      var d = new Date(r.d), avg = len ? (len / (r.t / 1000) * 3.6).toFixed(1) : '';
-      var sp = (r.splits || []).map(function (x, i) { return 'M' + (i + 1) + ' ' + fmtTime(x); }).join(' · ');
-      return '<li' + (best && r === best ? ' class="best"' : '') + '><b>' + fmtTime(r.t) + '</b>' + (best && r.d === best.d ? ' ★' : '') +
-        '<small>' + esc(d.toLocaleDateString(S.lang)) + ' ' + esc(d.toLocaleTimeString(S.lang, { hour: '2-digit', minute: '2-digit' })) +
-        ' · ' + esc(T('avg')) + ' ' + avg + ' km/h' + (r.jump ? ' · ' + esc(T('jumpTag')) : '') + (sp ? '<br>' + esc(sp) : '') + '</small></li>';
-    }).join('') : '<li><small>' + esc(T('noRuns')) + '</small></li>';
+
+  var runsView = null; // { key, name, len, sort }
+  function openRuns(key, name, len) { runsView = { key: key, name: name, len: len, sort: 'new' }; renderRuns(); openPage('runsPage'); }
+  function renderRuns() {
+    var v = runsView; if (!v) return;
+    var list = (store('times') || {})[v.key] || [], best = fastest(list);
+    var last = list.reduce(function (a, b) { return !a || b.d > a.d ? b : a; }, null);
+    $('runsName').textContent = v.name;
+    $('btnClearHist').hidden = $('runsSort').hidden = !list.length;
+    document.querySelectorAll('.tab4').forEach(function (t) { t.classList.toggle('on', t.dataset.sort === v.sort); });
+    if (!list.length) { $('runsFacts').innerHTML = ''; $('runsTable').innerHTML = '<p class="tip">' + esc(T('noRuns')) + '</p>'; return; }
+    function fact(l, x) { return '<div><small>' + esc(l) + '</small><b>' + x + '</b></div>'; }
+    $('runsFacts').innerHTML = fact(T('best'), fmtTime(best.t)) + fact(T('lastRun'), fmtTime(last.t)) +
+      fact(T('avgTime'), fmtTime(list.reduce(function (s, r) { return s + r.t; }, 0) / list.length)) + fact(T('runsN'), list.length);
+    var byTime = list.slice().sort(function (a, b) { return a.t - b.t || a.d - b.d; });
+    var rows = v.sort === 'best' ? byTime : list.slice().sort(function (a, b) { return b.d - a.d; });
+    $('runsTable').innerHTML = '<table class="lb runs"><thead><tr><th>#</th><th>' + esc(T('date')) + '</th><th class="tm">' + esc(T('time')) + '</th><th class="tm">' + esc(T('diff')) + '</th><th></th></tr></thead><tbody>' +
+      rows.map(function (r) {
+        var d = new Date(r.d), avg = r.avg || (v.len ? v.len / (r.t / 1000) * 3.6 : 0), diff = r.t - best.t, rank = byTime.indexOf(r) + 1;
+        var sp = (r.splits || []).map(function (x, i) { return 'M' + (i + 1) + ' ' + fmtTime(x); }).join(' · ');
+        return '<tr' + (r === best ? ' class="best"' : '') + '><td class="rk r' + rank + '">' + rank + '</td>' +
+          '<td>' + esc(d.toLocaleDateString(S.lang)) + ' ' + esc(d.toLocaleTimeString(S.lang, { hour: '2-digit', minute: '2-digit' })) +
+          '<small>' + (avg ? esc(T('avg')) + ' ' + avg.toFixed(1) + ' km/h' : '') + (r.max ? ' · ' + esc(T('maxSp')) + ' ' + r.max + ' km/h' : '') +
+          (r.jump ? ' · ' + esc(T('jumpTag')) : '') + (sp ? '<br>' + esc(sp) : '') + '</small></td>' +
+          '<td class="tm">' + fmtTime(r.t) + '</td><td class="tm df">' + (r === best ? '★' : fmtDiff(diff)) + '</td>' +
+          '<td class="x"><button type="button" class="xbtn" data-d="' + r.d + '" aria-label="' + esc(T('del')) + '">×</button></td></tr>';
+      }).join('') + '</tbody></table>';
   }
+  document.querySelectorAll('.tab4').forEach(function (t) { t.onclick = function () { runsView.sort = t.dataset.sort; renderRuns(); }; });
+  $('runsTable').addEventListener('click', function (e) {
+    var b = e.target.closest('.xbtn'); if (!b) return;
+    confirmBox(T('delRun')).then(function (yes) {
+      if (!yes) return;
+      var all = store('times') || {}, k = runsView.key;
+      all[k] = (all[k] || []).filter(function (r) { return String(r.d) !== b.dataset.d; });
+      if (!all[k].length) delete all[k];
+      store('times', all); renderRuns(); renderStats();
+    });
+  });
   $('btnClearHist').onclick = function () {
-    var k = routeKey(), all = store('times') || {}; if (k) { delete all[k]; store('times', all); } renderHistory();
+    confirmBox(T('delRuns')).then(function (yes) {
+      if (!yes) return;
+      var all = store('times') || {}; delete all[runsView.key]; store('times', all); renderRuns(); renderStats();
+    });
   };
+  $('btnHistory').onclick = function () {
+    var k = routeKey(); if (!k) return;
+    var len = state.result.route.length; openRuns(k, state.routeName || (len / 1000).toFixed(1) + ' km', len);
+  };
+  function confirmBox(text) {
+    return new Promise(function (res) {
+      $('cfText').textContent = text;
+      var d = $('dlgConfirm');
+      d.returnValue = '';
+      d.onclose = function () { res(d.returnValue === 'yes'); };
+      d.showModal();
+    });
+  }
 
   /* ================= podešavanja (stranica) ================= */
   function setLang(l) {
@@ -741,15 +813,19 @@
       var list = all[k]; if (!list || !list.length) return null;
       var best = list.reduce(function (a, b) { return b.t < a.t ? b : a; });
       var last = list.reduce(function (a, b) { return b.d > a.d ? b : a; });
-      var km = (+k.split('|')[4] / 10).toFixed(1);
-      return { name: names[k] || (km + ' km'), best: best, last: last, n: list.length, km: km };
+      var km = (parseInt(k.split('|')[4], 10) / 10).toFixed(1);
+      return { key: k, name: names[k] || (km + ' km'), best: best, last: last, n: list.length, km: km };
     }).filter(Boolean).sort(function (a, b) { return b.last.d - a.last.d; });
     $('timesList').innerHTML = rows.length ? rows.map(function (r) {
       var d = new Date(r.last.d);
-      return '<li><div class="rt"><b>' + esc(r.name) + '</b><b>' + fmtTime(r.best.t) + '</b></div><small>' + r.km + ' km · ' + r.n + ' ' + esc(T('runsN')) +
-        ' · ' + esc(d.toLocaleDateString(S.lang)) + '</small></li>';
+      return '<li data-k="' + esc(r.key) + '"><div class="rt"><b>' + esc(r.name) + '</b><b>' + fmtTime(r.best.t) + '</b></div><small>' + r.km + ' km · ' + r.n + ' ' + esc(T('runsN')) +
+        ' · ' + esc(d.toLocaleDateString(S.lang)) + ' ›</small></li>';
     }).join('') : '<li><small>' + esc(T('noTimes')) + '</small></li>';
   }
+  $('timesList').addEventListener('click', function (e) {
+    var li = e.target.closest('li[data-k]'); if (!li) return;
+    var k = li.dataset.k; openRuns(k, (store('timeNames') || {})[k] || '', parseInt(k.split('|')[4], 10) * 100);
+  });
   $('btnStats').onclick = function () { ST = stats(); renderStats(); openPage('statsPage'); };
   document.querySelectorAll('.tab').forEach(function (t) {
     t.onclick = function () {
@@ -891,7 +967,8 @@
     var tm = drive.tm; if (tm.st !== 'run') return;
     tm.st = 'done'; tm.end = performance.now();
     var ms = tm.end - tm.t0;
-    var rec = saveRun({ t: Math.round(ms), d: Date.now(), jump: !!tm.jump, splits: tm.splits.map(Math.round), splitKey: tm.key });
+    var rec = !drive.sim && saveRun({ t: Math.round(ms), d: Date.now(), jump: !!tm.jump, splits: tm.splits.map(Math.round), splitKey: tm.key,
+      avg: Math.round(state.result.route.length / ms * 36000) / 10, max: Math.round(drive.maxSpd * 3.6) });
     renderTimer();
     sayText(W('finish') + '! ' + T('time') + ': ' + spokenTime(ms) + (rec ? '. ' + T('newRecord') : ''), true);
     if (rec) toast(T('newRecord') + ' ' + fmtTime(ms), 5000);
@@ -1355,6 +1432,7 @@
     var r = endRecording(); if (!r) return;
     if (r.pts.length < 10 || r.dist < 200) { toast(T('recTooShort')); return; }
     var trace = Pacenotes.smoothTrace(r.pts, 12);
+    newRoute();
     var a = trace[0], b = trace[trace.length - 1];
     state.wps = [{ lat: a[0], lng: a[1] }, { lat: b[0], lng: b[1] }];
     state.routes = [{ distance: r.dist, coords: trace, steps: [], recorded: true }];
@@ -1406,5 +1484,5 @@
   // za testiranje iz konzole
   window.Suvozac = { state: state, map: map, setPoint: setPoint, startDrive: startDrive, stopDrive: stopDrive, settings: S, openNoteEditor: openNoteEditor,
     T: T, W: W, esc: esc, fmtTime: fmtTime, fmtNum: fmtNum, toast: toast, sayText: sayText, store: store, curRoute: curRoute, loadStage: loadStage,
-    hooks: hooks, openPage: openPage, SEV_COLOR: SEV_COLOR };
+    hooks: hooks, openPage: openPage, confirmBox: confirmBox, SEV_COLOR: SEV_COLOR };
 })();

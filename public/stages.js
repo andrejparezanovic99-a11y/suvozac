@@ -128,75 +128,121 @@
     if (!s.runs) return '';
     return s.kind === 'regularity' ? '±' + (s.best_diff / 1000).toFixed(1) + ' s' : fmtTime(s.best_ms);
   }
+  function listHtml(html) { $('stList').innerHTML = html; $('offeredList').innerHTML = html; }
   function renderList() {
-    var box = $('stList');
-    if (!stages.length) { box.innerHTML = '<p class="tip">' + esc(T('noStages')) + '</p>'; return; }
-    box.innerHTML = stages.map(function (s) {
+    var html = !stages.length ? '<p class="tip">' + esc(T('noStages')) + '</p>' : stages.map(function (s) {
       return '<button type="button" class="scard" data-id="' + s.id + '"><span class="sc-top"><b>' + esc(s.name) + '</b>' + kindBadge(s) + '</span>' +
         '<span class="sc-bot"><span>' + (s.length_m / 1000).toFixed(1) + ' km · ' + (s.runs || 0) + ' ' + esc(T('runsCount')) + '</span>' +
         (s.runs ? '<span class="best">' + esc(T('bestTime')) + ' ' + bestText(s) + '</span>' : '') + '</span></button>';
     }).join('');
+    listHtml(html);
   }
   $('stList').addEventListener('click', function (e) { var b = e.target.closest('.scard'); if (b) openDetail(+b.dataset.id); });
 
   function loadAll() {
-    $('stList').innerHTML = '<p class="tip">' + esc(T('loading')) + '</p>';
+    listHtml('<p class="tip">' + esc(T('loading')) + '</p>');
     api('GET', 'stages').then(function (j) { stages = j.stages || []; renderList(); })
-      .catch(function (err) { $('stList').innerHTML = '<p class="tip">' + esc(err.status === 404 ? T('serverOff') : T('netErr')) + '</p>'; });
+      .catch(function (err) { listHtml('<p class="tip">' + esc(err.status === 404 ? T('serverOff') : T('netErr')) + '</p>'); });
     loadPending();
+    if (detailId) openDetail(detailId); // npr. posle prijave: pokaži i moje rezultate
   }
   function loadPending() {
     if (!me.user) { pending = []; renderProposals(); return; }
     api('GET', 'stages?status=pending').then(function (j) { pending = j.stages || []; renderProposals(); }).catch(function () { pending = []; renderProposals(); });
   }
 
-  /* ---------------- detalji i tabela ---------------- */
+  /* ---------------- ponuđene rute u Podešavanjima (iste odobrene deonice) ---------------- */
+  var fromSettings = false;
+  $('offeredAcc').addEventListener('toggle', function () { if (this.open) loadAll(); });
+  $('offeredList').addEventListener('click', function (e) {
+    var b = e.target.closest('.scard'); if (!b) return;
+    fromSettings = true; A.openPage('stagesPage'); openDetail(+b.dataset.id);
+    if (!me.loaded) refreshMe();
+  });
+
+  /* ---------------- detalji: moji rezultati, pa tabela svih vozača ---------------- */
+  function fmtDate(d) { return new Date(d).toLocaleDateString(A.settings.lang); }
+  function fact(l, x) { return '<div><small>' + esc(l) + '</small><b>' + x + '</b></div>'; }
+  function diffTxt(ms) { return '±' + (ms / 1000).toFixed(1); }
+
+  function mineHtml(st, lb, mine) {
+    var reg = st.kind === 'regularity', head = '<div class="minebox"><h3 class="lbh">' + esc(T('yourResults')) + '</h3>';
+    if (!me.user) return head + '<p class="tip">' + esc(T('loginToRank')) + '</p><button type="button" class="secondary" id="dtLogin">' + esc(T('login')) + '</button></div>';
+    if (!mine.length) return head + '<p class="tip">' + esc(T('noMine')) + '</p></div>';
+    var best = mine.reduce(function (a, b) { return (reg ? b.diff_ms < a.diff_ms : b.time_ms < a.time_ms) ? b : a; });
+    var avg = mine.reduce(function (s, r) { return s + r.time_ms; }, 0) / mine.length;
+    return head + '<div class="stfacts">' + (lb.me ? fact(T('yourRank'), lb.me.rank) : '') + fact(T('bestTime'), fmtTime(best.time_ms)) +
+      fact(T('lastRun'), fmtTime(mine[0].time_ms)) + fact(T('avgTime'), fmtTime(avg)) + '</div>' +
+      '<details><summary>' + esc(T('allMine')) + ' (' + mine.length + ')</summary><table class="lb runs"><tbody>' + mine.map(function (r) {
+        return '<tr' + (r === best ? ' class="best"' : '') + '><td>' + esc(fmtDate(r.date)) + '<small>' + esc(T('avg')) + ' ' + Number(r.avg_kmh || 0).toFixed(1) + ' km/h' +
+          (r.max_kmh ? ' · ' + esc(T('maxSp')) + ' ' + Math.round(r.max_kmh) + ' km/h' : '') + (r.jump ? ' · ' + esc(T('jumpTag')) : '') + '</small></td>' +
+          '<td class="tm">' + fmtTime(r.time_ms) + '</td>' + (reg ? '<td class="tm df">' + diffTxt(r.diff_ms) + '</td>' : '') + '</tr>';
+      }).join('') + '</tbody></table></details></div>';
+  }
+  /* rows: sve vožnje (all) ili najbolja po vozaču */
+  function rowsHtml(rows, reg, all) {
+    return rows.map(function (x) {
+      var info = [x.car, all ? fmtDate(x.date) : (x.runs > 1 ? x.runs + ' ' + T('runsCount') : ''), x.jump ? T('jumpTag') : ''].filter(Boolean).join(' · ');
+      return '<tr' + (x.me ? ' class="me"' : '') + '><td class="rk r' + x.rank + '">' + x.rank + '</td><td><b>' + esc(x.nickname) + '</b><small>' + esc(info) + '</small></td>' +
+        '<td class="tm">' + fmtTime(x.time_ms) + '</td>' + (reg ? '<td class="tm df">' + diffTxt(x.diff_ms) + '</td>' : '') + '</tr>';
+    }).join('');
+  }
+  function tableHtml(rows, reg, all) {
+    return rows.length ? '<table class="lb' + (all ? ' all' : '') + '"><thead><tr><th>#</th><th>' + esc(T('driver')) + '</th><th class="tm">' + esc(T('time')) + '</th>' +
+      (reg ? '<th class="tm">' + esc(T('diff')) + '</th>' : '') + '</tr></thead><tbody>' + rowsHtml(rows, reg, all) + '</tbody></table>' : '<p class="tip">' + esc(T('noRuns2')) + '</p>';
+  }
+
   function openDetail(id) {
     detailId = id;
     $('stListView').hidden = true; $('stDetail').hidden = false;
     $('stDetail').innerHTML = '<p class="tip">' + esc(T('loading')) + '</p>';
     $('stagesPage').scrollTop = 0;
-    Promise.all([api('GET', 'stages/' + id), api('GET', 'stages/' + id + '/leaderboard')]).then(function (r) {
-      var st = r[0].stage, lb = r[1];
+    var back = '<button type="button" class="linkback" id="dtBack">‹ ' + esc(fromSettings ? T('offered') : T('backList')) + '</button>';
+    Promise.all([api('GET', 'stages/' + id), api('GET', 'stages/' + id + '/leaderboard'), api('GET', 'stages/' + id + '/runs')]).then(function (r) {
+      if (detailId !== id) return;
+      var st = r[0].stage, lb = r[1], all = r[2].rows || [], total = r[2].total || 0;
       var reg = st.kind === 'regularity';
-      var rows = lb.rows || [];
-      var table = rows.length ? '<table class="lb"><thead><tr><th>#</th><th>' + esc(T('driver')) + '</th><th>' + esc(T('time')) + '</th>' +
-        (reg ? '<th>' + esc(T('diff')) + '</th>' : '') + '</tr></thead><tbody>' + rows.map(function (x) {
-          return '<tr' + (x.me ? ' class="me"' : '') + '><td class="rk">' + x.rank + '</td><td><b>' + esc(x.nickname) + '</b><small>' + esc(x.car || '') +
-            (x.runs > 1 ? (x.car ? ' · ' : '') + x.runs + ' ' + esc(T('runsCount')) : '') + (x.jump ? ' · ' + esc(T('jumpTag')) : '') + '</small></td>' +
-            '<td class="tm">' + fmtTime(x.time_ms) + '</td>' + (reg ? '<td class="tm df">±' + (x.diff_ms / 1000).toFixed(1) + '</td>' : '') + '</tr>';
-        }).join('') + '</tbody></table>' : '<p class="tip">' + esc(T('noRuns2')) + '</p>';
-      $('stDetail').innerHTML =
-        '<button type="button" class="linkback" id="dtBack">‹ ' + esc(T('backList')) + '</button>' +
+      $('stDetail').innerHTML = back +
         '<div class="sthead"><h2>' + esc(st.name) + '</h2>' + kindBadge(st) + '</div>' +
         (st.description ? '<p class="tip">' + esc(st.description) + '</p>' : '') +
         '<p class="tip">' + esc(reg ? T('kindRegD') : T('kindClosedD')) + '</p>' +
-        '<div class="stfacts"><div><small>km</small><b>' + (st.length_m / 1000).toFixed(2) + '</b></div>' +
-        (reg ? '<div><small>' + esc(T('targetTime')) + '</small><b>' + fmtTime(st.target_ms) + '</b></div>' : '') +
-        (lb.me ? '<div><small>' + esc(T('yourRank')) + '</small><b>' + lb.me.rank + '/' + rows.length + '</b></div>' : '') + '</div>' +
+        '<div class="stfacts">' + fact('km', (st.length_m / 1000).toFixed(2)) + (reg ? fact(T('targetTime'), fmtTime(st.target_ms)) : '') + '</div>' +
         '<button type="button" class="primary wide" id="dtLoad">' + esc(T('loadDrive')) + '</button>' +
-        '<h3 class="lbh">' + esc(T('leaderboard')) + '</h3>' + table +
+        mineHtml(st, lb, r[2].mine || []) +
+        '<h3 class="lbh">' + esc(T('leaderboard')) + '</h3>' +
+        '<div class="tabs"><button type="button" class="tab5 on" data-v="all">' + esc(T('allTimes')) + ' (' + total + ')</button><button type="button" class="tab5" data-v="best">' + esc(T('byDriver')) + '</button></div>' +
+        '<div id="dtTable"></div><button type="button" class="ghost wide" id="dtMore" hidden>' + esc(T('showMore')) + '</button>' +
         (me.admin ? '<button type="button" class="slant danger-o" id="dtDel">' + esc(T('deleteStage')) + '</button>' : '');
-      $('dtBack').onclick = closeDetail;
-      $('dtLoad').onclick = function () { A.loadStage(st); $('stagesPage').hidden = true; };
+      var view = 'all';
+      function draw() {
+        $('dtTable').innerHTML = view === 'all' ? tableHtml(all, reg, true) : tableHtml(lb.rows || [], reg, false);
+        $('dtMore').hidden = view !== 'all' || all.length >= total;
+        document.querySelectorAll('.tab5').forEach(function (t) { t.classList.toggle('on', t.dataset.v === view); });
+      }
+      draw();
+      document.querySelectorAll('.tab5').forEach(function (t) { t.onclick = function () { view = t.dataset.v; draw(); }; });
+      $('dtMore').onclick = function () {
+        var b = this; b.disabled = true;
+        api('GET', 'stages/' + id + '/runs?offset=' + all.length).then(function (j) { all = all.concat(j.rows); total = j.rows.length ? j.total : all.length; b.disabled = false; draw(); })
+          .catch(function (e) { b.disabled = false; A.toast(errText(e)); });
+      };
+      if ($('dtLogin')) $('dtLogin').onclick = openAuth;
+      $('dtBack').onclick = goBack;
+      $('dtLoad').onclick = function () { A.loadStage(st); $('stagesPage').hidden = true; $('settingsPage').hidden = true; };
       var del = $('dtDel');
       if (del) del.onclick = function () {
-        confirmBox(T('confirmDelete')).then(function (yes) {
-          if (yes) api('DELETE', 'stages/' + st.id).then(function () { closeDetail(); loadAll(); }).catch(function (e) { A.toast(errText(e)); });
+        A.confirmBox(T('confirmDelete')).then(function (yes) {
+          if (yes) api('DELETE', 'stages/' + st.id).then(function () { goBack(); loadAll(); }).catch(function (e) { A.toast(errText(e)); });
         });
       };
-    }).catch(function (err) { $('stDetail').innerHTML = '<p class="tip">' + esc(errText(err)) + '</p><button type="button" class="linkback" id="dtBack">‹ ' + esc(T('backList')) + '</button>'; $('dtBack').onclick = closeDetail; });
+    }).catch(function (err) { $('stDetail').innerHTML = '<p class="tip">' + esc(errText(err)) + '</p>' + back; $('dtBack').onclick = goBack; });
+  }
+  /* iz deonice nazad: u Podešavanja ako se odatle došlo, inače na spisak */
+  function goBack() {
+    closeDetail();
+    if (fromSettings) { fromSettings = false; $('stagesPage').hidden = true; }
   }
   function closeDetail() { detailId = null; $('stDetail').hidden = true; $('stListView').hidden = false; }
-
-  function confirmBox(text) {
-    return new Promise(function (res) {
-      $('cfText').textContent = text;
-      var d = $('dlgConfirm');
-      d.onclose = function () { res(d.returnValue === 'yes'); };
-      d.showModal();
-    });
-  }
 
   /* ---------------- predlozi ---------------- */
   function renderProposals() {
@@ -265,10 +311,10 @@
     };
   });
   $('btnStages').onclick = function () {
-    closeDetail(); A.openPage('stagesPage');
+    fromSettings = false; closeDetail(); A.openPage('stagesPage');
     (me.loaded ? Promise.resolve() : refreshMe()).then(loadAll);
   };
-  $('stBack').onclick = function () { if (detailId) closeDetail(); else $('stagesPage').hidden = true; };
+  $('stBack').onclick = function () { if (detailId) goBack(); else $('stagesPage').hidden = true; };
 
   /* ---------------- upis vremena posle vožnje deonice ---------------- */
   function pendingRuns() { return A.store('pendingRuns') || []; }
@@ -290,6 +336,7 @@
       });
     }, Promise.resolve()).then(function () {
       setPendingRuns(keep);
+      if (sent && keep.length) setTimeout(flushPending, 22000); // server prima jednu vožnju na 20 s
       if (sent) A.toast(T('pendingSent').replace('{n}', sent), 4000);
     });
   }
@@ -297,7 +344,7 @@
     if (!f.stage) return;
     if (f.sim) { setTimeout(function () { A.toast(T('simNoRank'), 4000); }, 5500); return; }
     var run = { stage_id: f.stage.id, time_ms: f.ms, max_kmh: f.maxKmh, jump: f.jump };
-    var save = function () { var l = pendingRuns(); l.push(run); setPendingRuns(l.slice(-20)); };
+    var save = function () { var l = pendingRuns(); l.push(run); setPendingRuns(l.slice(-200)); };
     if (!me.user || !me.profile) { save(); setTimeout(function () { A.toast(T('willSubmit'), 5000); }, 5500); return; }
     setTimeout(function () {
       submit(run).catch(function (e) {

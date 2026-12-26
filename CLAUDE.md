@@ -21,7 +21,9 @@ PWA (web aplikacija koja se instalira na telefon). To je glasovni suvozač kao u
 
 ## Važne odluke (ne menjaj ih bez razgovora sa Andrejom)
 - **Na javnom putu nema rang-liste najbržih.** Deonice tipa `regularity` imaju zadatu prosečnu brzinu, a pobeđuje onaj ko je najbliži zadatom vremenu. „Najbrže vreme“ važi samo za `closed`, odnosno stazu ili put zatvoren za saobraćaj. Ovo je zbog bezbednosti.
-- Simulacija se **nikad** ne upisuje u tabelu.
+- Simulacija se **nikad** ne upisuje u tabelu, ni u zajedničku ni u „Moja vremena“.
+- **Dve odvojene tabele:** „Moja vremena“ (`runsPage`, `localStorage` ključ `times`, samo na telefonu, po ključu rute `savedKey`/`geoKey`) i zajednička tabela deonice (server, `/api/stages/:id/runs` = sva vremena, `/leaderboard` = najbolje po vozaču). Najveću brzinu drugih vozača ne prikazujemo.
+- „Ponuđene rute“ u Podešavanjima su isti spisak kao odobrene Deonice; nova se dodaje kroz Deonice → Predlozi (predlog administratora je odmah odobren).
 - Nadoknada kašnjenja GPS-a (`estimatedS` u `app.js`) važi samo za najave i prikaz. Štoperica i statistika koriste samo prave GPS položaje.
 - Deonice predlažu korisnici, a objavljuju se tek kad ih administrator odobri.
 - Nema masovnog preuzimanja OSM mapa, jer to zabranjuju pravila OpenStreetMap-a.

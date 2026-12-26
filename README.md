@@ -74,7 +74,7 @@ Druga mogućnost je GitHub Pages: napravi repozitorijum, ubaci fajlove i uključ
   - Ako odeš sa starta bez odbrojavanja, vreme svejedno kreće.
 - Kad prođeš kroz B, štoperica staje sama, a aplikacija izgovori vreme i javi ako je **novi rekord**. Najbolje vreme se pamti za svaku rutu.
 - Tokom odbrojavanja se krivine ne čitaju. Prva krivina se čita posle GO.
-- Sve ovo radi i u **Simulaciji**: ona čeka na startu dok ne bude GO.
+- Sve ovo radi i u **Simulaciji** (ona čeka na startu dok ne bude GO), ali se njeno vreme ne upisuje.
 
 ## Glas
 
@@ -97,7 +97,7 @@ Druga mogućnost je GitHub Pages: napravi repozitorijum, ubaci fajlove i uključ
 
 - **+ Međuvreme** pa dodir na rutu (može više puta; dodir na oznaku M briše). Bez ručnih, aplikacija stavlja jedno na pola rute (može da se isključi).
 - Na svakom međuvremenu čuješ vreme i razliku prema najboljoj vožnji (minus = brži si).
-- **Istorija** prikazuje sve vožnje na ruti: vreme, datum, prosečnu brzinu, međuvremena, prerani start. Najbolja je označena zvezdicom.
+- **Moja vremena** su tabela samo za tebe, posebna za svaku rutu: datum, vreme, razlika do najbolje vožnje, prosečna i najveća brzina, međuvremena, prerani start. Otvara se sa: sačuvane rute → **Vremena**, dugme **Istorija** ispod mape, ili Statistika → Vremena. Možeš da je poređaš po datumu ili po vremenu i da obrišeš pojedinačnu vožnju. Čuva se na telefonu, do 1000 vožnji po ruti. Simulacije se ne upisuju.
 - **Upozorenje na brzinu** (Mirna / Sportska / Isključeno): bip-bip + „uspori“ kad ulaziš u krivinu brže nego što ona dozvoljava, ili kad bi morao naglo da kočiš.
 
 ## Podešavanja (zupčanik)
@@ -105,6 +105,7 @@ Druga mogućnost je GitHub Pages: napravi repozitorijum, ubaci fajlove i uključ
 Podešavanja su posebna stranica, a svaka oblast ima svoj padajući meni:
 
 - **Jezik**: izbor jezika (isto kao dugme sa globusom).
+- **Ponuđene rute**: gotove, odobrene deonice. Izbor otvara deonicu: gore su tvoji rezultati, a ispod tabela svih vremena svih vozača (ili samo najbolje po vozaču).
 - **Mapa**: tamna mapa · režim performansi (mreža umesto mape, štedi bateriju) · 3D mapa u vožnji (uključena od početka: mapa je nagnuta i okreće se sa autom, pa uvek vidiš put i boje krivina ispred sebe) · režim staze (samo beleške, ruta na crnoj podlozi, traka napretka i vreme, sve krupnije) · mape bez interneta.
 - **Glas i zvuk**: glas, snimanje sopstvenog glasa, način čitanja, brzina, visina i jačina glasa, udaljenost, raskrsnice, brze krivine, bip, probni glas.
 - **Krivine**: preciznost rute (razmak tačaka 3–10 m) i najveći radijus koji se još računa kao krivina (300–2000 m).
