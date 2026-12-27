@@ -332,19 +332,19 @@ body.driving #toast { bottom: calc(var(--sheet-h, 190px) + 16px); }
 #drive > * { pointer-events: auto; }
 #drive > #haze, #drive > #car, #drive > .gpsind { pointer-events: none; }
 #callCard { position: fixed; top: 0; left: 0; right: 0; background: var(--card); }
-#callMain { --c: var(--ink); background: var(--c); color: #000; display: flex; align-items: center; gap: 22px; min-height: calc(172px + var(--safe-t)); padding: calc(16px + var(--safe-t)) 20px 16px; }
-#callArrow { flex: none; width: 118px; height: 136px; }
+#callMain { --c: var(--ink); background: var(--c); color: #000; display: flex; align-items: center; gap: 18px; min-height: calc(114px + var(--safe-t)); padding: calc(8px + var(--safe-t)) 20px 10px; }
+#callArrow { flex: none; width: 84px; height: 92px; }
 .cmt { flex: 1; }
 #callDist:empty { display: none; }
-#callDist { font: italic 800 clamp(64px, 20vw, 92px)/.9 var(--cond); white-space: nowrap; }
-#callText { font: 700 clamp(30px, 9.4vw, 42px)/1.02 var(--cond); margin-top: 8px; overflow-wrap: break-word; }
-#callText.long { font-size: clamp(24px, 6.8vw, 30px); }
+#callDist { font: italic 800 clamp(50px, 15.5vw, 70px)/.88 var(--cond); white-space: nowrap; }
+#callText { font: 700 clamp(26px, 7.8vw, 34px)/1 var(--cond); margin-top: 5px; overflow-wrap: break-word; }
+#callText.long { font-size: clamp(20px, 5.8vw, 25px); }
 #callText::first-letter, #callNext .nx::first-letter { text-transform: uppercase; }
 #callCard.warn #callMain { animation: warn .3s steps(1) 5; }
 @keyframes warn { 50% { background: #000; color: var(--red); } }
-#callNext { display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 8px 20px; font-size: 20px; font-weight: 600; }
+#callNext { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 5px 20px; font-size: 18px; font-weight: 600; }
 #callNext:empty { display: none; }
-#callNext .na { width: 28px; height: 30px; flex: none; }
+#callNext .na { width: 24px; height: 25px; flex: none; }
 #callNext .nx { flex: 1; }
 #callNext .nd { color: var(--mute); white-space: nowrap; }
 .gpsind { display: flex; align-items: center; gap: 7px; color: var(--easy); }
@@ -354,36 +354,37 @@ body.driving #toast { bottom: calc(var(--sheet-h, 190px) + 16px); }
 .gpsind.l1 .bars i:nth-child(-n+1), .gpsind.l2 .bars i:nth-child(-n+2), .gpsind.l3 .bars i:nth-child(-n+3), .gpsind.l4 .bars i { background: currentColor; }
 .gpsind.l2 { color: var(--acc); } .gpsind.l1, .gpsind.l0 { color: var(--red); }
 .gpsind small { font-size: 14px; font-weight: 700; line-height: 1; }
-#gpsInd { position: fixed; right: calc(10px + var(--safe-r)); top: calc(var(--card-h, 224px) + 10px); background: #000; border-radius: 10px; padding: 7px 10px; }
-#driveBar { bottom: 0; max-width: none; border-radius: 0; padding: 16px calc(20px + var(--safe-r)) calc(16px + var(--safe-b)) calc(20px + var(--safe-l)); }
-#progress { height: 7px; background: var(--line); }
+#gpsInd { position: fixed; right: calc(10px + var(--safe-r)); top: calc(var(--card-h, 154px) + 10px); background: #000; border-radius: 10px; padding: 7px 10px; }
+#driveBar { bottom: 0; max-width: none; border-radius: 0; padding: 10px calc(16px + var(--safe-r)) calc(10px + var(--safe-b)) calc(16px + var(--safe-l)); }
+#progress { height: 6px; background: var(--line); }
 #progress i { display: block; height: 100%; width: 0; background: var(--acc); }
-.dnum { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 12px 0; }
+.dnum { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 6px 0 9px; }
 .dspd { display: flex; align-items: baseline; gap: 8px; }
-.dspd b { font: 700 96px/.8 var(--cond); padding: 8px 0 2px; }
-.dspd span { font-size: 19px; color: var(--mute); }
+.dspd b { font: 700 76px/.8 var(--cond); padding: 6px 0 1px; }
+.dspd span { font-size: 17px; color: var(--mute); }
 .dtime { text-align: right; }
-#timerVal { display: block; font: 700 48px/1 var(--cond); }
+#timerVal { display: block; font: 700 40px/1 var(--cond); }
 #timerRow.run b { color: var(--acc); }
 #timerRow.done b { color: var(--easy); }
-#toFinish { font-size: 19px; color: var(--mute); }
-#timerBest { display: block; color: var(--mute); font-size: 16px; padding-bottom: 10px; }
+#toFinish { font-size: 17px; line-height: 1.2; color: var(--mute); }
+#timerBest { display: block; color: var(--mute); font-size: 15px; padding-bottom: 7px; }
 #timerBest:empty { display: none; }
-#splitRow, #regRow { display: flex; gap: 12px; align-items: baseline; padding-bottom: 10px; }
+#splitRow, #regRow { display: flex; gap: 12px; align-items: baseline; padding-bottom: 7px; }
 #splitRow span, #regRow span, #regRow small { color: var(--mute); font-size: 17px; }
 #splitRow b, #splitRow em, #regRow b { font: 700 28px/1 var(--cond); }
 #regRow small { margin-left: auto; }
 em.good, b.good { color: var(--easy); } b.mid { color: var(--acc); } em.bad, b.bad { color: var(--red); }
-#simBox { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 12px; color: var(--mute); }
-#simBox select { width: 110px; color: var(--ink); }
-#gpsMsg { padding-bottom: 12px; }
+#simBox { position: fixed; left: calc(10px + var(--safe-l)); bottom: calc(var(--sheet-h, 190px) + 10px); }
+#simBox select { width: 128px; height: 48px; font-weight: 600; }
+#gpsMsg { padding-bottom: 8px; }
 .dbtns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.dbtns button { display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 74px; padding: 4px; background: var(--card); border-radius: 16px; font-size: 17px; }
+.dbtns button { display: grid; justify-items: center; align-content: center; gap: 1px; min-height: 56px; padding: 3px; background: var(--card); border-radius: 14px; font-size: 16px; line-height: 1.2; }
+.dbtns .ico { width: 22px; height: 22px; }
 #btnStop { background: var(--red); color: #000; font-weight: 700; }
-#btnStop .ico { fill: #000; width: 22px; height: 22px; }
+#btnStop .ico { fill: #000; width: 19px; height: 22px; }
 
 /* odbrojavanje */
-#cdBox { position: fixed; left: 16px; right: 16px; top: calc(var(--card-h, 224px) + 12px); text-align: center; background: #000; border-radius: 20px; padding: 14px; }
+#cdBox { position: fixed; left: 16px; right: 16px; top: calc(var(--card-h, 154px) + 12px); text-align: center; background: #000; border-radius: 20px; padding: 14px; }
 #cdBig { font: italic 800 clamp(100px, 32vw, 150px)/.9 var(--cond); }
 #cdBig:empty { display: none; }
 #cdBig.ready { color: var(--acc); font-size: clamp(38px, 12vw, 60px); line-height: 1; }
@@ -400,15 +401,15 @@ body.persp { touch-action: none; }
 body.persp #map { position: fixed; inset: auto; width: 200vmax; height: 200vmax; left: 50%; top: 50%; margin: -100vmax 0 0 -100vmax; transform-origin: 50% 50%; pointer-events: none; will-change: transform; }
 body.persp div.me { display: none; }
 body.track .leaflet-control-attribution, body.persp .leaflet-control-attribution { display: none; }
-body.persp #haze { display: block; left: 0; right: 0; top: 0; height: calc(var(--card-h, 224px) + 90px); background: linear-gradient(#000 0 calc(100% - 90px), #0000); }
+body.persp #haze { display: block; left: 0; right: 0; top: 0; height: calc(var(--card-h, 154px) + 44px); background: linear-gradient(#000 0 calc(100% - 44px), #0000); }
 body.persp #car { display: block; left: 50%; width: 0; height: 0; }
 #car svg { position: absolute; left: -34px; top: -34px; width: 68px; height: 68px; transform: perspective(900px) rotateX(30deg); }
 #car path { fill: var(--acc); stroke: #000; stroke-width: 4; stroke-linejoin: miter; }
 #carAcc { position: absolute; left: 0; top: 0; border-radius: 50%; background: #ffd40022; border: 1px solid #ffd40088; }
 
 /* režim staze: samo beleške, napredak i vreme, krupnije */
-body.track #callMain { min-height: calc(210px + var(--safe-t)); }
-body.track #callArrow { width: 136px; height: 160px; }
+body.track #callMain { min-height: calc(160px + var(--safe-t)); }
+body.track #callArrow { width: 112px; height: 128px; }
 body.track #callText { font-size: clamp(34px, 11vw, 54px); }
 body.track #callNext { font-size: 24px; }
 body.track .dspd, body.track #toFinish { display: none; }
@@ -429,8 +430,8 @@ body.track #timerVal { font-size: 84px; }
   body.driving .dspd b { font-size: 56px; }
   body.driving #timerVal { font-size: 34px; }
   body.driving #toFinish, body.driving .dspd span, body.driving #timerBest { font-size: 15px; }
-  body.driving #timerBest, body.driving #splitRow, body.driving #regRow, body.driving #simBox, body.driving #gpsMsg { padding-bottom: 5px; }
-  body.driving #simBox select { height: 48px; }
+  body.driving #timerBest, body.driving #splitRow, body.driving #regRow, body.driving #gpsMsg { padding-bottom: 5px; }
+  body.driving #simBox { left: calc(44vw + 12px); bottom: 12px; }
   body.driving .dbtns button { min-height: 48px; font-size: 15px; }
   body.driving .dbtns .ic { display: none; }
   body.driving #cdBox { left: calc(44vw + 12px); right: 12px; top: 12px; }

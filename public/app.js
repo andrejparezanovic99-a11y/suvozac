@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = 14;   // isti broj kao VERSION u sw.js; vidi se na dnu Podešavanja
+  var APP_VERSION = 15;   // isti broj kao VERSION u sw.js; vidi se na dnu Podešavanja
   var OSRM = 'https://router.project-osrm.org/route/v1/driving/';
   var NOMINATIM = 'https://nominatim.openstreetmap.org/search';
   var C = UI.COLOR;
@@ -1271,10 +1271,10 @@
   /* ---------- 3D mapa u vožnji ----------
      Mapa je nagnuta i okrenuta u pravcu vožnje, a auto (strelica) uvek stoji na istom mestu pri dnu.
      Leaflet pomera mapu samo povremeno; između toga je u svakom kadru glatko pomera i okreće CSS. */
-  var CAM_ZOOM = 17, CAM_TILT = 'perspective(900px) rotateX(55deg)';
+  var CAM_ZOOM = 17, CAM_TILT = 'perspective(1100px) rotateX(49deg)';
   function startCamera(R) {
     var p0 = Pacenotes.pointAt(R, 0);
-    drive.cam = { zoom0: map.getZoom(), ll: p0, h: routeHeading(R, 0) || 0, pos: null, hd: null, y: null, k: 1.4, t: performance.now(), n: 0 };
+    drive.cam = { zoom0: map.getZoom(), ll: p0, h: routeHeading(R, 0) || 0, pos: null, hd: null, y: null, k: 1.45, t: performance.now(), n: 0 };
     map.invalidateSize(false);
     map.setView(p0, CAM_ZOOM, { animate: false });
     drawRouteLayers();
@@ -1295,7 +1295,7 @@
     else c.pos = c.pos.add(to.subtract(c.pos).multiplyBy(1 - Math.exp(-dt / 0.25)));
     if (c.hd == null) c.hd = c.h; else c.hd += turn(c.hd, c.h) * (1 - Math.exp(-dt / 0.35));
     // sporije = bliže, brže = vidi se dalje
-    var k = 1.4 - 0.4 * Math.max(0, Math.min(1, (drive.speed * 3.6 - 40) / 70));
+    var k = 1.45 - 0.35 * Math.max(0, Math.min(1, (drive.speed * 3.6 - 40) / 70));
     c.k += (k - c.k) * (1 - Math.exp(-dt / 1.5));
     // auto stoji nisko u delu ekrana između kartice sa krivinom i donje trake
     if (c.n++ % 20 === 0) {
