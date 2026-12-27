@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = 16;   // isti broj kao VERSION u sw.js; vidi se na dnu Podešavanja
+  var APP_VERSION = 17;   // isti broj kao VERSION u sw.js; vidi se na dnu Podešavanja
   var OSRM = 'https://router.project-osrm.org/route/v1/driving/';
   var NOMINATIM = 'https://nominatim.openstreetmap.org/search';
   var C = UI.COLOR;
@@ -283,13 +283,13 @@
       if (state.wps.length === 1) state.wps.push({ lat: lat, lng: lng }); else state.wps[state.wps.length - 1] = { lat: lat, lng: lng };
     }
     drawWaypoints(); updateHint();
-    if (state.wps.length >= 2) route(); else map.setView([lat, lng], 15);
+    if (state.wps.length >= 2) route(); else map.setView([lat, lng], 15, { animate: false });
   }
 
   /* ================= rutiranje ================= */
   var routeSeq = 0;
   /* ruta više nije ona sačuvana: dobija svoja vremena i svoj naziv */
-  function newRoute() { state.savedKey = null; state.routeName = ''; }
+  function newRoute() { state.savedKey = null; state.routeName = ''; if (hooks.onNewRoute) hooks.onNewRoute(); }
   function route() {
     newRoute();
     if (state.wps.length < 2) return;
@@ -310,7 +310,7 @@
       if (seq !== routeSeq) return;
       state.loading = false; state.routes = []; state.result = null;
       state.layers.clearLayers(); state.altLayers.clearLayers(); state.splitLayer.clearLayers();
-      $('routeInfo').hidden = true; updateHint();
+      $('routeInfo').hidden = true; updateHint(); fitRoute();
     });
   }
 
@@ -336,17 +336,35 @@
   }
 
   function fitRoute() {
-    var side = window.innerWidth > window.innerHeight && window.innerHeight < 520; // položen telefon: panel je levo
-    map.fitBounds(Lf.latLngBounds(curRoute().coords), { paddingTopLeft: side ? [510, 80] : [30, 90], paddingBottomRight: side ? [30, 90] : [30, 380], animate: false });
+    // cela ruta i sve tačke moraju da stanu u slobodan deo mape: ispod pretrage, iznad panela (izmereno, jer visina panela nije stalna)
+    var r = curRoute(), pts = (r ? r.coords : []).concat(state.wps.map(function (p) { return [p.lat, p.lng]; }));
+    if (!pts.length || drive || recording) return;
+    // dok traje zumiranje, Leaflet bi na kraju vratio stari položaj; sačekaj ga, pa uklopi rutu
+    if (map._animatingZoom) { map.once('zoomend', function () { setTimeout(fitRoute, 0); }); return; }
+    map.stop(); map.invalidateSize(false);
+    var W2 = window.innerWidth, H = window.innerHeight, side = W2 > H && H < 520; // položen telefon: panel je levo
+    var top = $('top').getBoundingClientRect().bottom, plan = $('plan').getBoundingClientRect(), edge = 30; // 30 px: oznaka A ili B je široka 30
+    function fit(more) {
+      map.fitBounds(Lf.latLngBounds(pts), {
+        paddingTopLeft: [side ? plan.right + edge : edge, top + edge], maxZoom: 17, animate: false,
+        paddingBottomRight: [edge, (side ? H - $('tabbar').getBoundingClientRect().top : H - plan.top) + edge + more]
+      });
+    }
+    fit(0);
+    // zumiranje koje je tek trebalo da počne kreće tek u sledećem kadru: tada ponovo uklopi rutu
+    requestAnimationFrame(function () { requestAnimationFrame(function () { if (map._animatingZoom && !drive) fitRoute(); }); });
+    // dugme "moja lokacija" ne sme da prekrije A, B ni prolaznu tačku
+    var fab = { x: W2 - 16 - 26, y: (side ? $('tabbar').getBoundingClientRect().top : plan.top) - 16 - 26 };
+    if (state.wps.some(function (p) { var q = map.latLngToContainerPoint([p.lat, p.lng]); return Math.abs(q.x - fab.x) < 46 && Math.abs(q.y - fab.y) < 46; })) fit(68);
   }
   function showRoute(fit) {
     var r = curRoute(); if (!r) return;
     state.result = analyzeRoute(r);
     drawWaypoints();
     drawRouteLayers();
-    if (fit) fitRoute();
     $('routeInfo').hidden = false;
     renderRouteHead(); renderAlts(); renderNotesList(); updateHint(); applyMapStyle();
+    if (fit) { if (planOpen) setPlan(false); fitRoute(); } // tek kad je panel dobio svoju visinu
   }
 
   /* oblik reči uz broj: 'krivina|krivine|krivina' (jedan|nekoliko|mnogo) */
@@ -401,7 +419,7 @@
     if (b) { map.closePopup(); openNoteEditor(+b.dataset.i); }
   });
 
-  function selectAlt(i) { newRoute(); state.sel = i; state.splits = []; showRoute(false); }
+  function selectAlt(i) { newRoute(); state.sel = i; state.splits = []; showRoute(true); }
 
   function renderAlts() {
     var box = $('alts');
@@ -1579,10 +1597,28 @@
       if (!hadWorker) { hadWorker = true; return; }
       newVersion = true; applyUpdate();
     });
-    navigator.serviceWorker.register('sw.js').then(function (reg) {
-      // instalirana aplikacija često samo "oživi" iz pozadine: i tada proveri ima li nove verzije
-      document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') reg.update().catch(function () {}); });
-    }).catch(function () {});
+    /* Ako mreža pukne baš dok se sw.js prvi put preuzima, pregledač upiše "An unknown error occurred when fetching the script"
+       i aplikacija ostane bez rada bez interneta. Zato se prvo proveri da li je fajl dostupan, pa se po potrebi pokuša ponovo. */
+    var swReg = null, swBusy = false, swWait = 5000;
+    var startWorker = function () {
+      if (swReg || swBusy || !navigator.onLine) return;
+      swBusy = true;
+      navigator.serviceWorker.getRegistration().then(function (old) {
+        if (old) return true;
+        return fetch('sw.js', { cache: 'no-store' }).then(function (r) { return r.ok && !r.redirected && /javascript/.test(r.headers.get('content-type') || ''); });
+      }).then(function (ready) {
+        if (!ready) throw new Error('sw.js nije dostupan');
+        return navigator.serviceWorker.register('sw.js');
+      }).then(function (reg) { swReg = reg; swBusy = false; })
+        .catch(function () { swBusy = false; if (swWait <= 320000) { setTimeout(startWorker, swWait); swWait *= 4; } });
+    };
+    if (document.readyState === 'complete') startWorker(); else window.addEventListener('load', startWorker);
+    window.addEventListener('online', startWorker);
+    // instalirana aplikacija često samo "oživi" iz pozadine: i tada proveri ima li nove verzije
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState !== 'visible' || !navigator.onLine) return;
+      if (swReg) swReg.update().catch(function () {}); else startWorker();
+    });
   }
 
   window.addEventListener('resize', function () { if (planOpen) setPlan(true); else sheetHeight(); });
@@ -1594,6 +1630,6 @@
   if (firstRun) { saveSettings(); openLang(); }
   // za testiranje iz konzole
   window.Suvozac = { state: state, map: map, setPoint: setPoint, startDrive: startDrive, stopDrive: stopDrive, settings: S, openNoteEditor: openNoteEditor,
-    T: T, W: W, esc: esc, fmtTime: fmtTime, fmtNum: fmtNum, toast: toast, sayText: sayText, store: store, curRoute: curRoute, loadStage: loadStage,
+    T: T, W: W, esc: esc, fmtTime: fmtTime, fmtNum: fmtNum, toast: toast, sayText: sayText, store: store, curRoute: curRoute, loadStage: loadStage, showRoute: showRoute,
     hooks: hooks, confirmBox: confirmBox, plural: plural, SEV_COLOR: SEV_COLOR };
 })();

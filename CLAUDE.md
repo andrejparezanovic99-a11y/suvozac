@@ -22,6 +22,7 @@ PWA (web aplikacija koja se instalira na telefon). To je glasovni suvozač kao u
   - `sw.js`: rad bez interneta. Pri svakoj izmeni fajlova povećaj `VERSION`, i isti broj upiši u `APP_VERSION` u `app.js` (vidi se na dnu menija Više). Kad se nova verzija preuzme, aplikacija se sama osveži (`applyUpdate`), ali ne usred vožnje. Probni link traži Netlify prijavu; kad ona istekne, svi zahtevi vraćaju 401. Zato na probnim linkovima stranica ide prvo na mrežu, a ako telefon ipak drži staru verziju, daj Andreju link pojedinačne objave (`<id objave>--…netlify.app`), jer je to nova adresa bez keša.
 - `netlify/functions/api.mjs`: API `/api/*` (profili, deonice, odobravanje, tabela, upis vremena), sa proverom nemogućih vremena.
 - `netlify/database/migrations/`: Postgres (Netlify Database). **Nikad ne menjaj primenjenu migraciju**, za izmenu dodaj novu.
+- Mail o novom predlogu šalje server preko servisa Resend (`proposalMail`, `sendMail` u `api.mjs`), ključ je u promenljivoj `RESEND_API_KEY`. Neuspeo mail nikad ne sme da spreči čuvanje predloga; za deonice koje dodaje administrator mail se ne šalje. Link `/?predlog=ID` otvara pregled (`review` u `stages.js`), samo za administratora.
 - Administrator se određuje preko promenljive `ADMIN_EMAILS` ili Identity uloge `admin`.
 
 ## Važne odluke (ne menjaj ih bez razgovora sa Andrejom)
@@ -39,7 +40,7 @@ PWA (web aplikacija koja se instalira na telefon). To je glasovni suvozač kao u
 - Nema masovnog preuzimanja OSM mapa, jer to zabranjuju pravila OpenStreetMap-a.
 - Netlify Free plan ima 300 kredita mesečno, a svaka objava na produkciju košta 15. Izmene skupljaj u manje objava i za probu koristi deploy preview, koji je besplatan.
 - Mapa pri biranju rute je obična (sever gore). U vožnji (od dugmeta Vozi) je 3D: nagnuta, okreće se sa autom, auto je uvek na istom mestu (`startCamera`/`camera` u `app.js`). Aplikacija ne navodi, samo govori krivine.
-- GitHub repozitorijum je **javan**, jer Netlify Free za privatne repozitorijume dozvoljava samo jednog saradnika i blokira objave sa Claude-ovim izmenama („Unrecognized Git contributor“). Zato u repozitorijum **nikad** ne stavljaj lozinke, ključeve ni email adrese; oni idu u Netlify promenljive.
+- GitHub repozitorijum je **javan**, jer Netlify Free za privatne repozitorijume dozvoljava samo jednog saradnika i blokira objave sa Claude-ovim izmenama („Unrecognized Git contributor“). Zato u repozitorijum **nikad** ne stavljaj lozinke, ključeve ni lične email adrese; oni idu u Netlify promenljive. Jedini izuzetak je javna adresa aplikacije `rallycodriver.info@gmail.com` (politika privatnosti i primalac maila).
 
 ## Testiranje
 - Proveri sintaksu: `node --check public/*.js netlify/functions/api.mjs`.

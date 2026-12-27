@@ -6,6 +6,7 @@
  *  GET    /api/stages                     odobrene deonice (?status=pending: moji predlozi, admin vidi sve)
  *  GET    /api/stages/:id                 jedna deonica sa linijom puta
  *  POST   /api/stages                     predlog nove deonice (admin: odmah odobrena)
+ *  GET    /api/stages/:id/proposal        admin: jedan predlog za pregled (link iz maila); ništa ne menja
  *  POST   /api/stages/:id/review          admin: {action: 'approve'|'reject', name?, kind?, target_kmh?}
  *  DELETE /api/stages/:id                 admin: brisanje deonice
  *  GET    /api/stages/:id/leaderboard     tabela: najbolja vožnja svakog vozača
@@ -69,8 +70,45 @@ function stageOut(s, withCoords) {
   return o;
 }
 
+/* ---------- mail administratoru o novom predlogu (Resend) ---------- */
+const MAIL_TO = 'rallycodriver.info@gmail.com';
+const MAIL_FROM = 'Rally co-driver <onboarding@resend.dev>';
+const escHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+export function proposalMail(stage, driver, origin) {
+  const link = `${origin}/?predlog=${Number(stage.id)}`;
+  const reg = stage.kind === 'regularity';
+  const rows = [
+    ['Deonica', stage.name],
+    ['Opis', stage.description || 'bez opisa'],
+    ['Vrsta', reg ? 'Regularnost (javni put)' : 'Zatvorena staza'],
+    ['Ciljna brzina', reg ? `${stage.target_kmh} km/h` : 'nema (pobeđuje najbrže vreme)'],
+    ['Dužina', `${(stage.length_m / 1000).toFixed(2).replace('.', ',')} km`],
+    ['Predlaže', driver]
+  ];
+  return {
+    from: MAIL_FROM, to: [MAIL_TO], subject: `Novi predlog deonice: ${stage.name}`,
+    // sve što je korisnik upisao prolazi kroz escHtml
+    html: `<div style="font-family:Arial,sans-serif;font-size:16px;color:#111"><h2 style="margin:0 0 16px">Novi predlog deonice</h2>
+<table cellpadding="0" cellspacing="0">${rows.map(([k, v]) => `<tr><td style="padding:6px 18px 6px 0;color:#666;vertical-align:top">${escHtml(k)}</td><td style="padding:6px 0"><b>${escHtml(v)}</b></td></tr>`).join('')}</table>
+<p style="margin:24px 0"><a href="${escHtml(link)}" style="background:#FFD400;color:#000;font-weight:bold;text-decoration:none;padding:14px 22px;border-radius:12px;display:inline-block">Otvori predlog</a></p>
+<p style="color:#666;font-size:14px">Otvaranje linka ništa ne odobrava. Deonicu odobravaš ili odbijaš u aplikaciji, prijavljen kao administrator.</p></div>`,
+    text: `Novi predlog deonice\n\n${rows.map(([k, v]) => `${k}: ${v}`).join('\n')}\n\nOtvori predlog: ${link}\n\nOtvaranje linka ništa ne odobrava.`
+  };
+}
+
+/* šalje mail; ključ postoji samo u Netlify promenljivoj RESEND_API_KEY */
+export async function sendMail(mail, { key = process.env.RESEND_API_KEY, fetcher = fetch } = {}) {
+  if (!key) throw new Error('RESEND_API_KEY nije podešen');
+  const r = await fetcher('https://api.resend.com/emails', {
+    method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(mail), signal: AbortSignal.timeout(6000)
+  });
+  if (!r.ok) throw new Error(`Resend ${r.status}: ${(await r.text().catch(() => '')).slice(0, 300)}`);
+}
+
 /* ---------- glavni ruter (db i user se ubacuju, da može da se testira) ---------- */
-export async function handle(req, { db, user, deleteIdentity }) {
+export async function handle(req, { db, user, deleteIdentity, mail = sendMail }) {
   const url = new URL(req.url);
   const parts = url.pathname.replace(/^\/api\/?/, '').split('/').filter(Boolean);
   const method = req.method;
@@ -141,7 +179,8 @@ export async function handle(req, { db, user, deleteIdentity }) {
     // POST /api/stages  — predlog nove deonice
     if (!id && method === 'POST') {
       if (!user) return fail(401, 'login');
-      if (!(await myProfile())) return fail(403, 'profile');
+      const prof = await myProfile();
+      if (!prof) return fail(403, 'profile');
       const name = cleanText(body.name, 60);
       const description = cleanText(body.description, 300);
       const kind = body.kind === 'closed' ? 'closed' : 'regularity';
@@ -160,7 +199,19 @@ export async function handle(req, { db, user, deleteIdentity }) {
       const rows = await sql`INSERT INTO stages (name, description, kind, target_kmh, coords, length_m, status, created_by, reviewed_at)
         VALUES (${name}, ${description}, ${kind}, ${target}, ${JSON.stringify(coords)}::jsonb, ${len}, ${status}, ${user.id}, ${admin ? new Date() : null})
         RETURNING *`;
+      // predlog je već sačuvan; ako mail ne ode, to se samo zapisuje u dnevnik funkcije
+      if (!admin) {
+        try { await mail(proposalMail(rows[0], prof.nickname, url.origin)); } catch (e) { console.error('mail o predlogu', rows[0].id, e.message); }
+      }
       return json({ stage: stageOut(rows[0], false) }, 201);
+    }
+
+    // GET /api/stages/:id/proposal — provera administratora je pre upita, da link nikome ne otkriva da li predlog postoji
+    if (id && parts[2] === 'proposal' && method === 'GET') {
+      if (!user) return fail(401, 'login');
+      if (!admin) return fail(403, 'admin');
+      const rows = await sql`SELECT s.*, p.nickname AS author FROM stages s LEFT JOIN profiles p ON p.user_id = s.created_by WHERE s.id = ${id}`;
+      return rows[0] ? json({ stage: stageOut(rows[0], true) }) : fail(404, 'not_found');
     }
 
     if (id) {

@@ -86,6 +86,7 @@
 
   function openAuth() {
     $('authMsg').textContent = '';
+    $('authWhy').hidden = !linkId(); $('authWhy').textContent = linkId() ? T('loginForProp') : '';
     setAuthMode('login');
     ID.getSettings().then(function (st) {
       idSettings = st;
@@ -118,7 +119,7 @@
         $('authMsg').textContent = T('confirmSent'); setAuthMode('login'); return;
       }
       $('dlgAuth').close();
-      return refreshMe().then(function () { if (!me.profile) openProfile(); loadAll(); });
+      return refreshMe().then(function () { if (linkId()) { openLinked(); return; } if (!me.profile) openProfile(); loadAll(); });
     }).catch(function () { $('authMsg').textContent = T('authErr'); });
   });
   $('btnForgot').onclick = function () {
@@ -276,11 +277,59 @@
   $('pendingList').addEventListener('click', function (e) {
     var b = e.target.closest('button[data-act]'); if (!b) return;
     var id = +b.closest('.pend').dataset.id, s = pending.find(function (x) { return x.id === id; });
-    if (b.dataset.act === 'map') { UI.home(); A.loadStage(s); return; }
+    if (b.dataset.act === 'map') { UI.home(); if (me.admin && s.status === 'pending') review(s); else A.loadStage(s); return; }
     b.disabled = true;
     api('POST', 'stages/' + id + '/review', { action: b.dataset.act }).then(function () { loadAll(); })
       .catch(function (err) { b.disabled = false; A.toast(errText(err)); });
   });
+
+  /* ---------------- pregled jednog predloga: ruta na mapi, Odobri i Odbij (samo administrator; server proverava) ---------------- */
+  var reviewed = null;
+  function endReview() { reviewed = null; $('reviewBox').hidden = true; document.body.classList.remove('review'); }
+  A.hooks.onNewRoute = endReview;                          // čim se na mapi otvori druga ruta, pregled je gotov
+  function review(s) {
+    A.loadStage(s);                                        // poziva i endReview za prethodni
+    reviewed = s; document.body.classList.add('review');
+    var done = s.status !== 'pending';
+    $('rvMeta').textContent = (s.kind === 'regularity' ? T('kindReg') + ', ' + s.target_kmh + ' km/h' : T('kindClosed')) + ', ' + T('by') + ' ' + (s.author || '?') + '.' +
+      (done ? ' ' + T(s.status === 'approved' ? 'propWasOk' : 'propWasNo') : '');
+    $('rvDesc').textContent = s.description || '';
+    $('rvYes').hidden = $('rvNo').hidden = done; $('rvYes').disabled = $('rvNo').disabled = false;
+    $('reviewBox').hidden = false;
+    A.showRoute(true);                                     // panel je sada viši, pa ponovo uklopi celu rutu
+  }
+  function decide(action) {
+    var s = reviewed; if (!s) return;
+    $('rvYes').disabled = $('rvNo').disabled = true;
+    api('POST', 'stages/' + s.id + '/review', { action: action }).then(function () {
+      A.toast(T(action === 'approve' ? 'propOk' : 'propNo'), 4000);
+      if (reviewed === s) $('btnClear').click();
+      UI.tab('stagesPage');
+    }).catch(function (e) { $('rvYes').disabled = $('rvNo').disabled = false; A.toast(e.status === 403 || e.status === 401 ? T('adminOnly') : errText(e), 4000); });
+  }
+  $('rvYes').onclick = function () { decide('approve'); };
+  $('rvNo').onclick = function () { decide('reject'); };
+
+  /* link iz maila: /?predlog=12. Broj se pamti dok traje prijava (i preko Google-a), pa se posle nje otvara predlog. */
+  function linkId() { try { return +sessionStorage.getItem('suvozac.predlog') || 0; } catch (e) { return 0; } }
+  function clearLink() { try { sessionStorage.removeItem('suvozac.predlog'); } catch (e) {} }
+  (function () {
+    var q = new URLSearchParams(location.search), id = q.get('predlog'); if (id == null) return;
+    q.delete('predlog');
+    var rest = q.toString(); history.replaceState(history.state, '', location.pathname + (rest ? '?' + rest : '') + location.hash);
+    if (/^\d{1,9}$/.test(id)) { try { sessionStorage.setItem('suvozac.predlog', id); } catch (e) {} }
+  })();
+  function openLinked() {
+    var id = linkId(); if (!id) return;
+    if ($('dlgLang').open) { $('dlgLang').addEventListener('close', openLinked, { once: true }); return; } // prvo otvaranje: prvo jezik
+    if (!me.user) { openAuth(); return; }
+    api('GET', 'stages/' + id + '/proposal').then(function (j) { clearLink(); UI.home(); review(j.stage); })
+      .catch(function (e) {
+        if (e.status === 401) { openAuth(); return; }
+        if (e.status === 403 || e.status === 404) clearLink();
+        A.toast(e.status === 403 ? T('adminOnly') : (e.status === 404 ? T('propGone') : errText(e)), 6000);
+      });
+  }
 
   function renderProposeBox() {
     var box = $('proposeBox');
@@ -362,11 +411,12 @@
   /* ---------------- pokretanje: link iz emaila / povratak sa Google-a ---------------- */
   if (ID && ID.handleAuthCallback) {
     ID.handleAuthCallback().then(function (r) {
+      if (linkId()) { if (r && location.hash) history.replaceState(history.state, '', location.pathname + location.search); refreshMe().then(openLinked); return; }
       if (r) {
         if (location.hash) history.replaceState(null, '', location.pathname + location.search);
         refreshMe().then(function () { UI.tab('stagesPage'); if (!me.profile && me.user) openProfile(); });
       } else refreshMe();
-    }).catch(function () { refreshMe(); });
+    }).catch(function () { refreshMe().then(openLinked); });
   }
   renderAuthBar();
 })();

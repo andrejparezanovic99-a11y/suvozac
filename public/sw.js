@@ -1,5 +1,5 @@
 /* Rally co-driver — service worker: aplikacija radi i bez interneta (osim nove rute i pretrage). */
-var VERSION = 'suvozac-v16';
+var VERSION = 'suvozac-v17';
 var SHELL = ['./', 'index.html', 'style.css', 'ui.js', 'app.js', 'privacy.js', 'pacenotes.js', 'i18n.js', 'voice.js', 'stages.js', 'vendor/identity.js', 'manifest.webmanifest', 'voices/voices.json',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon.svg', 'icons/apple-touch-icon.png',
   'fonts/barlow-latin-500-normal.woff2', 'fonts/barlow-latin-ext-500-normal.woff2', 'fonts/barlow-latin-600-normal.woff2', 'fonts/barlow-latin-ext-600-normal.woff2',
@@ -42,6 +42,7 @@ self.addEventListener('fetch', function (e) {
     return;
   }
   if (url.origin !== location.origin) return; // rute i pretraga idu direktno na mrežu
+  if (/\/sw\.js$/.test(url.pathname)) return; // sam sebe nikad ne čuva
   if (url.pathname.indexOf('/api/') === 0 || url.pathname.indexOf('/.netlify/') === 0) return; // server i nalozi: uvek mreža
   // probni linkovi (deploy preview, adresa sa "--") traže Netlify prijavu: stranica uvek ide prvo na mrežu,
   // inače bi se posle isteka prijave zauvek otvarala stara verzija iz keša

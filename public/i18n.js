@@ -975,6 +975,17 @@
   };
   Object.keys(APPUI).forEach(function (k) { Object.assign(LANGS[k].ui, APPUI[k]); });
 
+  /* v17: pregled predloga iz maila */
+  var PROP = {
+    sr: { loginForProp: 'Prijavi se kao administrator da bi otvorio predlog.', adminOnly: 'Predloge može da pregleda samo administrator.', propGone: 'Ovaj predlog više ne postoji.', propOk: 'Deonica je odobrena.', propNo: 'Predlog je odbijen.', propWasOk: 'Već je odobren.', propWasNo: 'Već je odbijen.' },
+    en: { loginForProp: 'Log in as the administrator to open the proposal.', adminOnly: 'Only the administrator can review proposals.', propGone: 'This proposal no longer exists.', propOk: 'The stage is approved.', propNo: 'The proposal is rejected.', propWasOk: 'It is already approved.', propWasNo: 'It is already rejected.' },
+    de: { loginForProp: 'Melde dich als Administrator an, um den Vorschlag zu öffnen.', adminOnly: 'Nur der Administrator kann Vorschläge prüfen.', propGone: 'Dieser Vorschlag existiert nicht mehr.', propOk: 'Die Etappe ist freigegeben.', propNo: 'Der Vorschlag ist abgelehnt.', propWasOk: 'Er ist bereits freigegeben.', propWasNo: 'Er ist bereits abgelehnt.' },
+    it: { loginForProp: 'Accedi come amministratore per aprire la proposta.', adminOnly: "Solo l'amministratore può esaminare le proposte.", propGone: 'Questa proposta non esiste più.', propOk: 'La prova è approvata.', propNo: 'La proposta è rifiutata.', propWasOk: 'È già approvata.', propWasNo: 'È già rifiutata.' },
+    es: { loginForProp: 'Inicia sesión como administrador para abrir la propuesta.', adminOnly: 'Solo el administrador puede revisar propuestas.', propGone: 'Esta propuesta ya no existe.', propOk: 'El tramo está aprobado.', propNo: 'La propuesta está rechazada.', propWasOk: 'Ya está aprobada.', propWasNo: 'Ya está rechazada.' },
+    fr: { loginForProp: "Connectez-vous en tant qu'administrateur pour ouvrir la proposition.", adminOnly: "Seul l'administrateur peut examiner les propositions.", propGone: "Cette proposition n'existe plus.", propOk: 'La spéciale est approuvée.', propNo: 'La proposition est refusée.', propWasOk: 'Elle est déjà approuvée.', propWasNo: 'Elle est déjà refusée.' }
+  };
+  Object.keys(PROP).forEach(function (k) { Object.assign(LANGS[k].ui, PROP[k]); });
+
   var COMMON = { cdReady: 'Ready', cdGo: 'Go!' };
   var HAZARDS = ['pothole', 'gravel', 'crest', 'bump', 'narrow', 'bridge', 'dontcut', 'slippery'];
   var DISTS = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 150, 200, 250, 300, 350, 400];

@@ -130,6 +130,13 @@ body:has(#plan.open) .fab { display: none; }
 #notesList .nt { flex: 1; }
 #notesList small { color: var(--mute); font-size: 14px; }
 
+/* pregled predloga (administrator) */
+#reviewBox { display: grid; gap: 8px; margin-bottom: 12px; }
+#reviewBox .row > button { min-height: 56px; font-size: 18px; }
+#rvDesc { overflow-wrap: anywhere; max-height: 5.6em; overflow: auto; touch-action: pan-y; }
+#rvDesc:empty { display: none; }
+body.review .tools, body.review #btnDrive { display: none; }
+
 /* donji meni */
 #tabbar { position: fixed; z-index: 1600; left: 0; right: 0; bottom: 0; height: var(--nav); padding: 0 var(--safe-r) var(--safe-b) var(--safe-l); display: flex; justify-content: center; background: #000; border-top: 1px solid var(--line); }
 #tabbar button { flex: 1; max-width: 160px; display: grid; justify-items: center; align-content: center; gap: 3px; padding: 0; font-size: 13px; color: var(--mute); border-radius: 0; }
@@ -169,7 +176,6 @@ body:has(#plan.open) .fab { display: none; }
 .prose { display: grid; gap: 18px; font-size: 17px; line-height: 1.5; -webkit-user-select: text; user-select: text; }
 .prose h2 { font-size: 26px; margin-bottom: 6px; }
 .prose a { color: var(--acc); }
-.prose .todo { color: #000; background: var(--acc); padding: 2px 6px; border-radius: 6px; }
 
 /* podešavanja */
 .langs { display: grid; gap: 8px; }

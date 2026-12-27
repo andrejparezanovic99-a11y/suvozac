@@ -32,7 +32,8 @@ Aplikacija sada ima i serverski deo (funkcija `netlify/functions/api.mjs` i baza
    - Registration → External providers → **Google** → uključi (može sa Netlify-jevim podrazumevanim podešavanjima).
 4. **Ti kao administrator:** Project configuration → **Environment variables** → dodaj promenljivu `ADMIN_EMAILS` sa tvojim emailom (više emailova odvoji zarezom), pa ponovo prevuci folder da se primeni.
    (Druga mogućnost: Identity → Users → tvoj nalog → Edit → Roles: `admin`, pa se odjavi i prijavi ponovo.)
-5. Otvori aplikaciju, zastavica → Prijava → napravi profil. Predloži prvu deonicu i odobri je.
+5. **Mail o novim predlozima:** u Environment variables dodaj `RESEND_API_KEY` (ključ iz Resend naloga; važi i za Deploy Previews). Mail stiže na javnu adresu aplikacije kad običan korisnik predloži deonicu. Link iz maila otvara predlog sa dugmićima Odobri i Odbij, samo za administratora.
+6. Otvori aplikaciju → Deonice → Prijava → napravi profil. Predloži prvu deonicu (administratorova je odmah odobrena).
 
 **Krediti:** baza i funkcija troše kredite samo kad se koriste. Za mali broj korisnika to je malo, ali u Netlify-ju povremeno pogledaj **Usage** da vidiš potrošnju.
 
