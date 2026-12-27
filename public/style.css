@@ -380,6 +380,8 @@ em.good, b.good { color: var(--easy); } b.mid { color: var(--acc); } em.bad, b.b
 .dbtns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .dbtns button { display: grid; justify-items: center; align-content: center; gap: 1px; min-height: 56px; padding: 3px; background: var(--card); border-radius: 14px; font-size: 16px; line-height: 1.2; }
 .dbtns .ico { width: 22px; height: 22px; }
+#btnMute.on { background: var(--acc); color: #000; }
+#btnMute.on .ico .y { stroke: #000; }
 #btnStop { background: var(--red); color: #000; font-weight: 700; }
 #btnStop .ico { fill: #000; width: 19px; height: 22px; }
 

@@ -726,6 +726,7 @@
   /* v13: novi izgled, Account */
   var APPUI = {
     sr: {
+      soundOn: 'Zvuk je ponovo uključen.',
       toolSplit: 'Međuvreme',
       tabDrive: 'Vožnja',
       more: 'Više',
@@ -767,6 +768,7 @@
       offered: 'Predložene rute'
     },
     en: {
+      soundOn: 'Sound is on again.',
       toolSplit: 'Split',
       tabDrive: 'Drive',
       more: 'More',
@@ -807,6 +809,7 @@
       recDrop: 'Discard recording'
     },
     de: {
+      soundOn: 'Der Ton ist wieder an.',
       toolSplit: 'Split',
       tabDrive: 'Fahren',
       more: 'Mehr',
@@ -847,6 +850,7 @@
       recDrop: 'Aufnahme verwerfen'
     },
     it: {
+      soundOn: "L'audio è di nuovo attivo.",
       toolSplit: 'Intertempo',
       tabDrive: 'Guida',
       more: 'Altro',
@@ -887,6 +891,7 @@
       recDrop: 'Scarta registrazione'
     },
     es: {
+      soundOn: 'El sonido vuelve a estar activado.',
       toolSplit: 'Parcial',
       tabDrive: 'Conducir',
       more: 'Más',
@@ -927,6 +932,7 @@
       recDrop: 'Descartar grabación'
     },
     fr: {
+      soundOn: 'Le son est réactivé.',
       toolSplit: 'Split',
       tabDrive: 'Conduite',
       more: 'Plus',

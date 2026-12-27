@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = 15;   // isti broj kao VERSION u sw.js; vidi se na dnu Podešavanja
+  var APP_VERSION = 16;   // isti broj kao VERSION u sw.js; vidi se na dnu Podešavanja
   var OSRM = 'https://router.project-osrm.org/route/v1/driving/';
   var NOMINATIM = 'https://nominatim.openstreetmap.org/search';
   var C = UI.COLOR;
@@ -1169,6 +1169,8 @@
       tm: (S.timer || stageOf()) ? { st: 'wait' } : null, maxSpd: 0, stage: stageOf() };
     document.body.classList.add('driving');
     $('drive').hidden = false; $('simBox').hidden = !sim; $('gpsMsg').hidden = sim; $('timerBest').textContent = '';
+    if (muted) { muted = false; toast(T('soundOn')); } // svaka vožnja počinje sa zvukom
+    paintMute(); Voice.session(true);
     $('callDist').textContent = ''; setCard(null, sim ? '' : T('gpsWait')); $('callNext').innerHTML = '';
     UI.guard(function () { confirmBox(T('askStop'), T('stop')).then(function (yes) { if (yes) stopDrive(); }); });
     $('timerRow').hidden = !drive.tm; $('splitRow').hidden = true; cdHide();
@@ -1472,7 +1474,7 @@
     if (drive.raf) cancelAnimationFrame(drive.raf);
     drive = null; hideAccuracy();
     saveStats(true);
-    Voice.cancel();
+    Voice.cancel(); Voice.session(false);
     releaseWake(); cdHide();
     document.body.classList.remove('driving'); UI.unguard();
     applyMapStyle();
@@ -1489,7 +1491,8 @@
     if (!state.last) return;
     if (state.last.tokens) sayTokens(state.last.tokens, true); else sayText(state.last.text, true);
   };
-  function paintMute() { $('btnMute').innerHTML = UI.icon(muted ? 'unmute' : 'mute') + '<span>' + esc(T(muted ? 'unmute' : 'mute')) + '</span>'; $('btnMute').setAttribute('aria-pressed', muted); }
+  // ikonica pokazuje stanje (zvučnik radi / precrtan), a natpis šta dugme radi; isključen zvuk je žut da se odmah vidi
+  function paintMute() { $('btnMute').innerHTML = UI.icon(muted ? 'mute' : 'voice') + '<span>' + esc(T(muted ? 'unmute' : 'mute')) + '</span>'; $('btnMute').classList.toggle('on', muted); }
   $('btnMute').onclick = function () { muted = !muted; paintMute(); if (muted) Voice.cancel(); };
   $('simSpeed').onchange = function () { S.sim = +this.value; saveSettings(); };
 
