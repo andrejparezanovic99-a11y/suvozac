@@ -1,12 +1,17 @@
-# Suvozač — uputstvo za Claude
+# Rally co-driver (ranije Suvozač) — uputstvo za Claude
 
 Vlasnik projekta je Andrej. Razgovaraj s njim na **srpskom (latinica)**, jednostavno i bez žargona. On nije programer: objasni korake, kao „gde da klikne“.
 
 ## Šta je aplikacija
+Vidljivi naziv je **Rally co-driver**. Interna imena (`suvozac.*` u localStorage, `suvozac-voice` u IndexedDB, `suvozac-*` keš, ime repozitorijuma) se **ne menjaju**, da korisnici ne izgube podatke.
+
 PWA (web aplikacija koja se instalira na telefon). To je glasovni suvozač kao u reliju: po GPS-u najavljuje krivine na izabranoj ruti, na primer „150 oštra desno pa blaga levo“. Ima štopericu A→B, odbrojavanje READY 3-2-1-GO, međuvremena, istoriju, statistiku i zajedničke **Deonice** sa profilima i tabelama vremena. Postoji na 6 jezika: sr, en, de, it, es, fr.
 
 ## Struktura
 - `public/` je sama aplikacija: obični JS fajlovi, **bez build koraka i bez frameworka**. Tako treba i da ostane, osim ako Andrej ne traži drugačije.
+  - `ui.js` (učitava se prvi): ikonice (`data-ic` u HTML-u), strelice i boje krivina (`UI.arrow`, `UI.level`), traka krivina i kretanje (`UI.open/back/home/tab/guard`). Svaki ekran je `.page` i jedan korak u istoriji, pa radi Android „nazad“. Ekrane uvek otvaraj preko `UI`, nikad direktno preko `hidden`. `UI.onOpen[id]` je šta uraditi pri otvaranju.
+  - `style.css`: boje i slova su promenljive u `:root`. Fontovi Barlow i Barlow Condensed su u `fonts/` (OFL), i spisak je u `sw.js`.
+  - `privacy.js`: politika privatnosti na 6 jezika. Menja se uvek kad se promeni šta aplikacija čuva ili šalje. `CONTACT` je javni email za kontakt.
   - `pacenotes.js`: prepoznavanje krivina iz geometrije rute (preuzorkovanje, zakrivljenost, klasifikacija 1–6, hairpin, square), `locate`, `smoothTrace`.
   - `i18n.js`: svi tekstovi i reči za govor. Najava se pravi od „tokena“ (`noteTokens`, `callTokens`). Svaki novi tekst mora da se doda u **svih 6 jezika**.
   - `voice.js`: sintetički glas (bira najbolji), „AI glas (ugrađeni)“ (`voiceName: 'ai'`, snimci iz `voices/`) i „moj snimljeni glas“ (snimci reči u IndexedDB, sečenje tišine, spajanje).
@@ -14,7 +19,7 @@ PWA (web aplikacija koja se instalira na telefon). To je glasovni suvozač kao u
   - `app.js`: mapa (Leaflet + OSM), rutiranje (OSRM), beleške, vožnja, štoperica, podešavanja, statistika.
   - `stages.js`: meni Deonice, prijava (Netlify Identity), profil, predlozi, tabela, upis vremena.
   - `vendor/identity.js`: `@netlify/identity` spakovan esbuild-om (izvor je `src/identity-entry.js`).
-  - `sw.js`: rad bez interneta. Pri svakoj izmeni fajlova povećaj `VERSION`, i isti broj upiši u `APP_VERSION` u `app.js` (vidi se na dnu Podešavanja). Kad se nova verzija preuzme, aplikacija se sama osveži (`applyUpdate`), ali ne usred vožnje. Probni link traži Netlify prijavu; kad ona istekne, svi zahtevi vraćaju 401. Zato na probnim linkovima stranica ide prvo na mrežu, a ako telefon ipak drži staru verziju, daj Andreju link pojedinačne objave (`<id objave>--…netlify.app`), jer je to nova adresa bez keša.
+  - `sw.js`: rad bez interneta. Pri svakoj izmeni fajlova povećaj `VERSION`, i isti broj upiši u `APP_VERSION` u `app.js` (vidi se na dnu menija Više). Kad se nova verzija preuzme, aplikacija se sama osveži (`applyUpdate`), ali ne usred vožnje. Probni link traži Netlify prijavu; kad ona istekne, svi zahtevi vraćaju 401. Zato na probnim linkovima stranica ide prvo na mrežu, a ako telefon ipak drži staru verziju, daj Andreju link pojedinačne objave (`<id objave>--…netlify.app`), jer je to nova adresa bez keša.
 - `netlify/functions/api.mjs`: API `/api/*` (profili, deonice, odobravanje, tabela, upis vremena), sa proverom nemogućih vremena.
 - `netlify/database/migrations/`: Postgres (Netlify Database). **Nikad ne menjaj primenjenu migraciju**, za izmenu dodaj novu.
 - Administrator se određuje preko promenljive `ADMIN_EMAILS` ili Identity uloge `admin`.
@@ -23,8 +28,11 @@ PWA (web aplikacija koja se instalira na telefon). To je glasovni suvozač kao u
 - **Na javnom putu nema rang-liste najbržih.** Deonice tipa `regularity` imaju zadatu prosečnu brzinu, a pobeđuje onaj ko je najbliži zadatom vremenu. „Najbrže vreme“ važi samo za `closed`, odnosno stazu ili put zatvoren za saobraćaj. Ovo je zbog bezbednosti.
 - Simulacija se **nikad** ne upisuje u tabelu, ni u zajedničku ni u „Moja vremena“.
 - **Dve odvojene tabele:** „Moja vremena“ (`runsPage`, `localStorage` ključ `times`, samo na telefonu, po ključu rute `savedKey`/`geoKey`) i zajednička tabela deonice (server, `/api/stages/:id/runs` = sva vremena, `/leaderboard` = najbolje po vozaču). Najveću brzinu drugih vozača ne prikazujemo.
-- „Ponuđene rute“ u Podešavanjima su isti spisak kao odobrene Deonice; nova se dodaje kroz Deonice → Predlozi (predlog administratora je odmah odobren).
+- „Predložene rute“ u meniju Više su isti spisak kao odobrene Deonice; nova se dodaje kroz Deonice → Predlozi (predlog administratora je odmah odobren).
 - Nadoknada kašnjenja GPS-a (`estimatedS` u `app.js`) važi samo za najave i prikaz. Štoperica i statistika koriste samo prave GPS položaje.
+- Izgled: crna pozadina, kartice #1F1E1A, žuta #FFD400 samo za glavno dugme i izabrano. Boje jačine: 6 i 5 zelena, 4 žuta, 3 narandžasta, 2, 1 i ukosnica crvena; uz boju uvek i reč i strelica. Na kartici stoje iste reči koje glas izgovara. Mapa je podrazumevano tamna.
+- U srpskom ostaju engleski nazivi: Account, Driver name, Privacy policy, Sign out, Delete account.
+- Brisanje naloga (`DELETE /api/account`): samo za prijavljenog, id uvek iz prijave. Briše profil, vremena, neodobrene predloge i Identity nalog; odobrene deonice ostaju sa `created_by = 'deleted'`. Podaci na telefonu ostaju.
 - Deonice predlažu korisnici, a objavljuju se tek kad ih administrator odobri.
 - Nema masovnog preuzimanja OSM mapa, jer to zabranjuju pravila OpenStreetMap-a.
 - Netlify Free plan ima 300 kredita mesečno, a svaka objava na produkciju košta 15. Izmene skupljaj u manje objava i za probu koristi deploy preview, koji je besplatan.

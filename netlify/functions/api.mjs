@@ -1,6 +1,7 @@
-/* Suvozač API — profili, deonice i tabele vremena.
+/* Rally co-driver API — profili, deonice i tabele vremena.
  *
  *  GET    /api/me                         ko sam ja + moj profil
+ *  DELETE /api/account                    briše moj profil, vremena i nalog (odobrene deonice ostaju, bez imena)
  *  POST   /api/profile                    napravi/izmeni profil {nickname, car}
  *  GET    /api/stages                     odobrene deonice (?status=pending: moji predlozi, admin vidi sve)
  *  GET    /api/stages/:id                 jedna deonica sa linijom puta
@@ -12,7 +13,7 @@
  *  POST   /api/runs                       upis vremena {stage_id, time_ms, max_kmh, jump}
  */
 import { getDatabase } from '@netlify/database';
-import { getUser } from '@netlify/identity';
+import { getUser, admin as identityAdmin } from '@netlify/identity';
 
 const json = (data, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
 const fail = (status, error) => json({ error }, status);
@@ -69,7 +70,7 @@ function stageOut(s, withCoords) {
 }
 
 /* ---------- glavni ruter (db i user se ubacuju, da može da se testira) ---------- */
-export async function handle(req, { db, user }) {
+export async function handle(req, { db, user, deleteIdentity }) {
   const url = new URL(req.url);
   const parts = url.pathname.replace(/^\/api\/?/, '').split('/').filter(Boolean);
   const method = req.method;
@@ -87,6 +88,18 @@ export async function handle(req, { db, user }) {
   if (parts[0] === 'me' && method === 'GET') {
     if (!user) return json({ user: null, profile: null, admin: false });
     return json({ user: { id: user.id, email: user.email, name: user.name || null }, profile: await myProfile(), admin });
+  }
+
+  // DELETE /api/account — uvek samo sopstveni nalog: id dolazi iz proverene prijave, nikad iz zahteva
+  if (parts[0] === 'account' && !parts[1] && method === 'DELETE') {
+    if (!user) return fail(401, 'login');
+    await sql`UPDATE stages SET created_by = 'deleted' WHERE created_by = ${user.id} AND status = 'approved'`;
+    await sql`DELETE FROM stages WHERE created_by = ${user.id}`;      // neodobreni i odbijeni predlozi
+    await sql`DELETE FROM runs WHERE user_id = ${user.id}`;
+    await sql`DELETE FROM profiles WHERE user_id = ${user.id}`;
+    // nalog ide poslednji: ako ovo ne uspe, vozač je i dalje prijavljen i može da pokuša ponovo
+    try { await deleteIdentity(user.id); } catch (e) { console.error('deleteIdentity', e); return fail(502, 'identity'); }
+    return json({ ok: true });
   }
 
   // POST /api/profile
@@ -264,7 +277,7 @@ export async function handle(req, { db, user }) {
 export default async (req) => {
   try {
     const user = await getUser();
-    return await handle(req, { db: getDatabase(), user });
+    return await handle(req, { db: getDatabase(), user, deleteIdentity: (id) => identityAdmin.deleteUser(id) });
   } catch (e) {
     console.error(e);
     return fail(500, 'server');

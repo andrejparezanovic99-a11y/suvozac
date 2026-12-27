@@ -1,8 +1,16 @@
-# Suvozač — glasovni suvozač, deonice i tabele vremena
+# Rally co-driver — glasovni suvozač, deonice i tabele vremena
+
+## Šta je novo u verziji 13: novi izgled
+
+- **Donji meni:** Vožnja, Deonice, Statistika, Više. Na vrhu mape su samo pretraga „Gde voziš?“ i sačuvane rute.
+- **Početni panel:** dužina, broj krivina, okvirno vreme i traka krivina (gore leve, dole desne, duža crta je oštrija). Povuci panel nagore za izbor puta, istoriju, brisanje i listu beležaka.
+- **Vožnja:** gornja kartica je u boji jačine krivine, sa velikom strelicom. Zelena je laka, žuta srednja, narandžasta oštra, crvena vrlo oštra i ukosnica. Kružni tok, napomene i cilj su svetli.
+- **Više:** sva podešavanja, svako na svom ekranu, i na dnu **Account** (ime vozača, politika privatnosti, odjava, brisanje naloga).
+- Mapa je podrazumevano tamna. Menja se u Više → Mapa.
 
 ## Šta je novo u verziji 5: Deonice
 
-Dugme sa **zastavicom** gore otvara meni **Deonice**: zajedničke staze sa već ucrtanim A i B, profili vozača i tabela vremena za svaku deonicu.
+Stavka **Deonice** u donjem meniju otvara: zajedničke staze sa već ucrtanim A i B, profili vozača i tabela vremena za svaku deonicu.
 
 - **Dve vrste deonica:**
   - **Regularnost — javni put:** zadata je prosečna brzina (npr. 50 km/h). Pobeđuje onaj ko je **najbliži zadatom vremenu**, ne najbrži. Tokom vožnje aplikacija pokazuje i govori da li kasniš ili žuriš.
@@ -51,8 +59,8 @@ Druga mogućnost je GitHub Pages: napravi repozitorijum, ubaci fajlove i uključ
 2. Izaberi **put**. Ponuđene alternative su sive linije i dugmad „Put 1/2/3“. Možeš da prevučeš tačke ili da dodaš **prolaznu tačku** i tako nateraš rutu na put kojim želiš da voziš. Dodir na prolaznu tačku je briše.
 3. Krivine su obojene na mapi. Dodir na krivinu prikazuje njen opis, radijus i ugao. Pun spisak je pod „Beleške“.
 4. **Simulacija** prolazi rutu bez vožnje, da čuješ kako zvuči. **Vozi** koristi pravi GPS.
-5. **Jezik** menjaš dugmetom sa globusom gore (npr. „SR“). Pri prvom pokretanju aplikacija sama nudi izbor jezika.
-6. U **Podešavanjima** (zupčanik) su opcije podeljene u grupe:
+5. **Jezik** menjaš u Više → Jezik. Pri prvom pokretanju aplikacija sama nudi izbor jezika.
+6. U meniju **Više** su opcije podeljene u grupe:
    - **Glas**: čitanje rečima ili brojevima, najava unapred (sekunde), brzina i jačina glasa, „Probaj glas“
    - **Beleške**: čitaj udaljenost, čitaj raskrsnice i kružne tokove, preskoči brze (6) krivine
    - **Štoperica**: uključi/isključi štopericu, odbrojavanje READY 3-2-1-GO, automatsko odbrojavanje, zvučni signali
@@ -78,10 +86,10 @@ Druga mogućnost je GitHub Pages: napravi repozitorijum, ubaci fajlove i uključ
 
 ## Glas
 
-- **AI glas (ugrađeni)**: gotovi snimci na srpskom i engleskom, dolaze uz aplikaciju i rade i bez interneta. Za ta dva jezika je ovo podrazumevani glas. Menja se u Podešavanja → Glas i zvuk → Glas. Vremena, međuvremena i tvoje sopstvene napomene i dalje izgovara sintetički glas telefona, jer za njih nema snimaka.
-- **Automatski izbor glasa**: aplikacija bira najkvalitetniji glas na telefonu (prednost imaju „Natural/Neural/Premium“ i Google glasovi). U Podešavanjima → Glas možeš i ručno da ga izabereš. ☁ znači da glasu treba internet; ako ga nema, aplikacija sama prelazi na glas sa telefona.
+- **AI glas (ugrađeni)**: gotovi snimci na srpskom i engleskom, dolaze uz aplikaciju i rade i bez interneta. Za ta dva jezika je ovo podrazumevani glas. Menja se u Više → Glas i zvuk → Glas. Vremena, međuvremena i tvoje sopstvene napomene i dalje izgovara sintetički glas telefona, jer za njih nema snimaka.
+- **Automatski izbor glasa**: aplikacija bira najkvalitetniji glas na telefonu (prednost imaju „Natural/Neural/Premium“ i Google glasovi). U Više → Glas i zvuk možeš i ručno da ga izabereš. ☁ znači da glasu treba internet; ako ga nema, aplikacija sama prelazi na glas sa telefona.
 - Najave su kraće i bez nepotrebnih pauza („200 oštra desno pa blaga levo“). Podesivi su brzina, visina i jačina glasa.
-- **Moj snimljeni glas**: Podešavanja → Snimi svoj glas. Svaku reč (udaljenosti, brojeve, krivine, napomene…) snimiš jednom; aplikacija sama seče tišinu i izjednačava jačinu, pa reči spaja bez pauza. Zatim u „Glas“ izaberi „Moj snimljeni glas“. Ako neka reč nije snimljena, ta najava ide sintetičkim glasom. Za kvalitetniji Android glas: Podešavanja telefona → Pretvaranje teksta u govor → Google → preuzmi glas visokog kvaliteta.
+- **Moj snimljeni glas**: Više → Glas i zvuk → Snimi svoj glas. Svaku reč (udaljenosti, brojeve, krivine, napomene…) snimiš jednom; aplikacija sama seče tišinu i izjednačava jačinu, pa reči spaja bez pauza. Zatim u „Glas“ izaberi „Moj snimljeni glas“. Ako neka reč nije snimljena, ta najava ide sintetičkim glasom. Za kvalitetniji Android glas: Podešavanja telefona → Pretvaranje teksta u govor → Google → preuzmi glas visokog kvaliteta.
 
 ## Beleške po meri
 
@@ -100,24 +108,24 @@ Druga mogućnost je GitHub Pages: napravi repozitorijum, ubaci fajlove i uključ
 - **Moja vremena** su tabela samo za tebe, posebna za svaku rutu: datum, vreme, razlika do najbolje vožnje, prosečna i najveća brzina, međuvremena, prerani start. Otvara se sa: sačuvane rute → **Vremena**, dugme **Istorija** ispod mape, ili Statistika → Vremena. Možeš da je poređaš po datumu ili po vremenu i da obrišeš pojedinačnu vožnju. Čuva se na telefonu, do 1000 vožnji po ruti. Simulacije se ne upisuju.
 - **Upozorenje na brzinu** (Mirna / Sportska / Isključeno): bip-bip + „uspori“ kad ulaziš u krivinu brže nego što ona dozvoljava, ili kad bi morao naglo da kočiš.
 
-## Podešavanja (zupčanik)
+## Meni Više
 
-Podešavanja su posebna stranica, a svaka oblast ima svoj padajući meni:
+Svaki red otvara svoj ekran:
 
-- **Jezik**: izbor jezika (isto kao dugme sa globusom).
-- **Ponuđene rute**: gotove, odobrene deonice. Izbor otvara deonicu: gore su tvoji rezultati, a ispod tabela svih vremena svih vozača (ili samo najbolje po vozaču).
+- **Jezik**: izbor jezika.
+- **Predložene rute**: gotove, odobrene deonice. Izbor otvara deonicu: gore su tvoji rezultati, a ispod tabela svih vremena svih vozača (ili samo najbolje po vozaču).
 - **Mapa**: tamna mapa · režim performansi (mreža umesto mape, štedi bateriju) · 3D mapa u vožnji (uključena od početka: mapa je nagnuta i okreće se sa autom, pa uvek vidiš put i boje krivina ispred sebe) · režim staze (samo beleške, ruta na crnoj podlozi, traka napretka i vreme, sve krupnije) · mape bez interneta.
 - **Glas i zvuk**: glas, snimanje sopstvenog glasa, način čitanja, brzina, visina i jačina glasa, udaljenost, raskrsnice, brze krivine, bip, probni glas.
 - **Krivine**: preciznost rute (razmak tačaka 3–10 m) i najveći radijus koji se još računa kao krivina (300–2000 m).
-- **Udobna brzina po jačini**: za svaku jačinu (1–6) brzina kojom ti je udobno da je prođeš. Koristi se za upozorenje i simulaciju.
+- **Udobna brzina**: za svaku jačinu (1–6) brzina kojom ti je udobno da je prođeš. Koristi se za upozorenje i simulaciju.
 - **Najava krivina**: koliko metara ranije se krivina najavljuje, za svaki raspon brzine (ispod 30, 30–50, 50–90, 90–120, 120–150, preko 150 km/h).
 - **Upozorenje na brzinu**: uključi/isključi i koliko km/h preko udobne brzine je dozvoljeno.
 - **Štoperica**: štoperica, odbrojavanje, automatsko odbrojavanje, automatsko međuvreme.
-- **Statistika**: da li se računa i simulacija, brisanje statistike.
+- **Podaci o vožnji**: da li se računa i simulacija, brisanje statistike.
 - **Ekran**: drži ekran upaljen.
-- Na dnu Podešavanja piše **broj verzije**. Kad izađe nova, aplikacija je sama preuzme i osveži se.
+- Na dnu menija Više piše **broj verzije**. Kad izađe nova, aplikacija je sama preuzme i osveži se.
 
-## Statistika (dugme sa stubićima)
+## Statistika
 
 Pređeni kilometri, najveća i prosečna brzina, vreme za volanom, završene rute, pročitane krivine, najduža ruta, i kartica **Vremena** sa najboljim vremenom za svaku rutu.
 
@@ -143,6 +151,7 @@ Dodaci: duga, zatvara se, otvara se, pažnja (oštra krivina posle dugog pravca)
 - `i18n.js`: jezici. Novi jezik dodaješ tako što kopiraš jedan blok i prevedeš ga.
 - `voice.js`: izbor glasa, snimanje i puštanje sopstvenog glasa.
 - `public/voices/sr/` i `public/voices/en/`: snimci AI glasa, jedan mp3 po reči (ime fajla je ključ iz `i18n.js`); `public/voices/voices.json` je spisak snimaka po jezicima.
+- `ui.js`: ikonice, strelice krivina, donji meni i kretanje između ekrana. `privacy.js`: politika privatnosti na 6 jezika.
 - `app.js`: mapa, rute, GPS, govor.
 - `sw.js` + `manifest.webmanifest`: instalacija na telefon i rad bez interneta.
 

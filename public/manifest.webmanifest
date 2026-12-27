@@ -1,13 +1,13 @@
 {
-  "name": "Suvozač",
-  "short_name": "Suvozač",
+  "name": "Rally co-driver",
+  "short_name": "Rally co-driver",
   "description": "Glasovni suvozač: čita krivine na ruti po GPS-u, kao suvozač u reliju.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#121417",
-  "theme_color": "#121417",
+  "background_color": "#000000",
+  "theme_color": "#000000",
   "lang": "sr",
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },

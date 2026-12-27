@@ -1,9 +1,9 @@
 {
   "name": "suvozac",
-  "version": "5.0.0",
+  "version": "13.0.0",
   "private": true,
   "type": "module",
-  "description": "Suvozač — glasovni suvozač, deonice i tabele vremena",
+  "description": "Rally co-driver — glasovni suvozač, deonice i tabele vremena",
   "scripts": {
     "build": "echo \"Nema koraka za build — aplikacija je u folderu public\""
   },
