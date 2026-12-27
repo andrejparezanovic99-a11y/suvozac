@@ -1,5 +1,5 @@
 /* Rally co-driver — service worker: aplikacija radi i bez interneta (osim nove rute i pretrage). */
-var VERSION = 'suvozac-v13';
+var VERSION = 'suvozac-v14';
 var SHELL = ['./', 'index.html', 'style.css', 'ui.js', 'app.js', 'privacy.js', 'pacenotes.js', 'i18n.js', 'voice.js', 'stages.js', 'vendor/identity.js', 'manifest.webmanifest', 'voices/voices.json',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon.svg', 'icons/apple-touch-icon.png',
   'fonts/barlow-latin-500-normal.woff2', 'fonts/barlow-latin-ext-500-normal.woff2', 'fonts/barlow-latin-600-normal.woff2', 'fonts/barlow-latin-ext-600-normal.woff2',
@@ -30,7 +30,7 @@ self.addEventListener('fetch', function (e) {
   var url = new URL(e.request.url);
   if (e.request.method !== 'GET') return;
   // pločice mape: mreža, pa keš (pregledani delovi mape rade i bez signala)
-  if (url.hostname === 'tile.openstreetmap.org' || url.hostname.endsWith('basemaps.cartocdn.com')) {
+  if (url.hostname === 'tile.openstreetmap.org') {
     e.respondWith(fetch(e.request).then(function (res) {
       var copy = res.clone();
       caches.open(TILES).then(function (c) {

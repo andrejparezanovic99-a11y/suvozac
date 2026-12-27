@@ -31,6 +31,7 @@ PWA (web aplikacija koja se instalira na telefon). To je glasovni suvozač kao u
 - „Predložene rute“ u meniju Više su isti spisak kao odobrene Deonice; nova se dodaje kroz Deonice → Predlozi (predlog administratora je odmah odobren).
 - Nadoknada kašnjenja GPS-a (`estimatedS` u `app.js`) važi samo za najave i prikaz. Štoperica i statistika koriste samo prave GPS položaje.
 - Izgled: crna pozadina, kartice #1F1E1A, žuta #FFD400 samo za glavno dugme i izabrano. Boje jačine: 6 i 5 zelena, 4 žuta, 3 narandžasta, 2, 1 i ukosnica crvena; uz boju uvek i reč i strelica. Na kartici stoje iste reči koje glas izgovara. Mapa je podrazumevano tamna.
+- Tamna mapa su obične OpenStreetMap pločice koje `DarkTiles` u `app.js` preboji na telefonu. Ne vraćaj CARTO: od decembra 2026. traži ključ i vraća pločice sa natpisom „API KEY REQUIRED“.
 - U srpskom ostaju engleski nazivi: Account, Driver name, Privacy policy, Sign out, Delete account.
 - Brisanje naloga (`DELETE /api/account`): samo za prijavljenog, id uvek iz prijave. Briše profil, vremena, neodobrene predloge i Identity nalog; odobrene deonice ostaju sa `created_by = 'deleted'`. Podaci na telefonu ostaju.
 - Deonice predlažu korisnici, a objavljuju se tek kad ih administrator odobri.

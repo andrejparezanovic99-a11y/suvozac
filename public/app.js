@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = 13;   // isti broj kao VERSION u sw.js; vidi se na dnu Podešavanja
+  var APP_VERSION = 14;   // isti broj kao VERSION u sw.js; vidi se na dnu Podešavanja
   var OSRM = 'https://router.project-osrm.org/route/v1/driving/';
   var NOMINATIM = 'https://nominatim.openstreetmap.org/search';
   var C = UI.COLOR;
@@ -87,17 +87,47 @@
     return m;
   }
   var Lf = window.L;
-  var tiles = null;
+  var tiles = null, TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+  /* Tamna mapa: obične OpenStreetMap pločice prebojene na telefonu (bez drugog servisa i bez ključa).
+     Boje se računaju jednom po pločici, pa okretanje 3D mape ne košta ništa više nego svetla. */
+  function darken(d) {
+    for (var i = 0; i < d.length; i += 4) {
+      var r = d[i], g = d[i + 1], b = d[i + 2], l = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+      var c = (Math.max(r, g, b) - Math.min(r, g, b)) / 255, v, t = 0;
+      if (Math.max(g, b) - r > 12) { v = 0.075 + (0.94 - l) * 0.28; t = b >= g ? 1 : 2; }      // voda i zelenilo: tamno, sa malo boje
+      else if (l > 0.94) v = 0.10 + (l - 0.94) * 5.2 + c * 0.5;                                      // beli putevi svetliji od podloge
+      else v = 0.10 + (0.94 - l) * 0.92 + (r > b ? Math.max(0, c - 0.08) * 0.6 : 0);               // glavni putevi, zgrade i natpisi
+      v = Math.max(0, Math.min(0.9, v)) * 255;
+      d[i] = v * (t ? 0.82 : 1); d[i + 1] = v * (t === 1 ? 0.98 : (t === 2 ? 1.06 : 0.985)); d[i + 2] = v * (t === 1 ? 1.25 : (t === 2 ? 0.8 : 0.93));
+    }
+  }
+  var DarkTiles = Lf.GridLayer.extend({
+    createTile: function (co, done) {
+      var cv = document.createElement('canvas'), url = Lf.Util.template(TILE_URL, co), img = new Image(); cv.width = cv.height = 256;
+      var cx = cv.getContext('2d', { willReadFrequently: true });
+      img.crossOrigin = 'anonymous';
+      img.onload = function () {
+        cx.drawImage(img, 0, 0, 256, 256);
+        var px = cx.getImageData(0, 0, 256, 256); darken(px.data); cx.putImageData(px, 0, 0); done(null, cv);
+      };
+      // pločica se ne može čitati (npr. stara iz keša): prikaži je, a boje obrni stilom
+      img.onerror = function () {
+        var im2 = new Image();
+        im2.onload = function () { cx.drawImage(im2, 0, 0, 256, 256); cv.style.filter = 'invert(1) hue-rotate(180deg) brightness(.8)'; done(null, cv); };
+        im2.onerror = function (e) { done(e, cv); };
+        im2.src = url;
+      };
+      img.src = url;
+      return cv;
+    }
+  });
   /* izgled mape: obična/tamna, mreža (performanse), režim staze, perspektiva */
   function applyMapStyle() {
     var dark = !!S.darkMap, want = dark ? 'dark' : 'osm';
     if (!tiles || tiles._kind !== want) {
       if (tiles) map.removeLayer(tiles);
-      tiles = dark
-        ? Lf.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { subdomains: 'abcd', maxZoom: 19,
-            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a> · OSRM' })
-        : Lf.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19,
-            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · OSRM' });
+      var opt = { maxZoom: 19, crossOrigin: 'anonymous', attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · OSRM' };
+      tiles = dark ? new DarkTiles(opt) : Lf.tileLayer(TILE_URL, opt);
       tiles._kind = want; tiles.addTo(map); tiles.bringToBack();
     }
     var driving = !!drive, b = document.body.classList;
@@ -105,7 +135,6 @@
     b.toggle('track', driving && !!S.trackMode);
     b.toggle('persp', driving && !!S.perspective);
     $('attrib').hidden = !(b.contains('persp') || (driving && S.trackMode));
-    $('attrib').textContent = dark ? '© OpenStreetMap © CARTO' : '© OpenStreetMap';
   }
 
   var state = {
