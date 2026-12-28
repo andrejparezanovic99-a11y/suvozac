@@ -31,11 +31,13 @@ PWA (web aplikacija koja se instalira na telefon). To je glasovni suvozač kao u
 - **Dve odvojene tabele:** „Moja vremena“ (`runsPage`, `localStorage` ključ `times`, samo na telefonu, po ključu rute `savedKey`/`geoKey`) i zajednička tabela deonice (server, `/api/stages/:id/runs` = sva vremena, `/leaderboard` = najbolje po vozaču). Najveću brzinu drugih vozača ne prikazujemo.
 - „Predložene rute“ u meniju Više su isti spisak kao odobrene Deonice; nova se dodaje kroz Deonice → Predlozi (predlog administratora je odmah odobren).
 - Nadoknada kašnjenja GPS-a (`estimatedS` u `app.js`) važi samo za najave i prikaz. Štoperica i statistika koriste samo prave GPS položaje.
-- Izgled: crna pozadina, kartice #1F1E1A, žuta #FFD400 samo za glavno dugme i izabrano. Boje jačine: 6 i 5 zelena, 4 žuta, 3 narandžasta, 2, 1 i ukosnica crvena; uz boju uvek i reč i strelica. Na kartici stoje iste reči koje glas izgovara. Mapa je podrazumevano tamna.
+- Izgled: crna pozadina, kartice #1F1E1A, žuta #FFD400 samo za glavno dugme i izabrano. Boje jačine: 6 i 5 zelena, 4 žuta, 3 narandžasta, 2, 1 i ukosnica crvena; uz boju uvek i reč i strelica. Na kartici stoje iste reči koje glas izgovara. Mapa je podrazumevano svetla (Andrejeva odluka, v20); tamna se uključuje u Više → Mapa.
 - Tamna mapa su obične OpenStreetMap pločice koje `DarkTiles` u `app.js` preboji na telefonu. Ne vraćaj CARTO: od decembra 2026. traži ključ i vraća pločice sa natpisom „API KEY REQUIRED“.
 - U srpskom ostaju engleski nazivi: Account, Driver name, Privacy policy, Sign out, Delete account.
 - Brisanje naloga (`DELETE /api/account`): samo za prijavljenog, id uvek iz prijave. Briše profil, vremena, neodobrene predloge i Identity nalog; odobrene deonice ostaju sa `created_by = 'deleted'`. Podaci na telefonu ostaju.
 - Svaka vožnja počinje sa uključenim zvukom, i kad je prethodna bila utišana. Ikonica na dugmetu pokazuje stanje, a isključen zvuk je žut.
+- Na javnoj adresi Netlify (besplatan plan) dodaje bedž dole desno. Ne sakrivamo ga, nego mu ostavljamo mesto (`body.nl-space`, `--low` u `style.css`). Na probnim linkovima se ne vidi, pa izgled dna proveri i na glavnoj adresi.
+- AI glas ima dva puta: AudioContext, pa `<audio>` (`playFile` u `voice.js`), jer iPhone ume da zaustavi AudioContext usred prave vožnje. Glas telefona čita najavu tek ako oba ne uspeju. Na dnu menija Više u zagradi piše kako su puštene najave u poslednjoj vožnji: snimak/rezervni snimak/glas telefona i stanje zvuka.
 - Deonice predlažu korisnici, a objavljuju se tek kad ih administrator odobri.
 - Nema masovnog preuzimanja OSM mapa, jer to zabranjuju pravila OpenStreetMap-a.
 - Netlify Free plan ima 300 kredita mesečno, a svaka objava na produkciju košta 15. Izmene skupljaj u manje objava i za probu koristi deploy preview, koji je besplatan.
