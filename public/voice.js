@@ -24,16 +24,73 @@
     } catch (e) { ctx = null; }
     return ctx;
   }
-  /* dodir na ekran: jedini trenutak kad telefon sigurno dozvoljava zvuk */
-  var stuck = false;
-  root.addEventListener('pointerdown', function () {
+  /* Dodir na ekran je jedini trenutak kad telefon sigurno dozvoljava zvuk. Na ekranu osetljivom na dodir to važi tek kad se prst
+     podigne (touchend, pointerup, click), a ne kad ga spusti. */
+  var stuck = false, stuckAt = 0;
+  function onTouch() {
+    if (driving) unlock();
     if (!ctx || (ctx.state === 'running' && !stuck)) return;
-    if (stuck) { stuck = false; try { ctx.close(); } catch (e) {} ctx = null; } // stari se ne oporavlja: napravi nov (snimci ostaju učitani)
-    audio();
-  }, true);
+    if (stuck) { stuck = false; try { ctx.close(); } catch (e) {} ctx = null; hum = null; } // stari se ne oporavlja: napravi nov (snimci ostaju učitani)
+    audio(); if (driving) keepAlive();
+  }
+  ['touchend', 'pointerup', 'click', 'keydown'].forEach(function (ev) { root.addEventListener(ev, onTouch, true); });
   document.addEventListener('visibilitychange', function () { if (ctx && document.visibilityState === 'visible') audio(); });
-  /* tokom vožnje se glas čuje i kad je iPhone u nečujnom režimu; van vožnje telefon sam odlučuje (potrebno i za mikrofon) */
-  function session(on) { try { if (navigator.audioSession) navigator.audioSession.type = on ? 'playback' : 'auto'; } catch (e) {} }
+
+  /* ---------- drugi put za AI glas ----------
+     iPhone ume da zaustavi AudioContext (posle glasa telefona, poziva, druge aplikacije ili duže tišine). Tada se ista najava
+     spoji u jedan mali zvučni fajl i pusti kroz običan <audio>, koji je otključan dodirom na "Vozi". Tek ako ni to ne uspe, čita glas telefona. */
+  var el = null, unlocked = false, elUntil = 0, driving = false, hum = null;
+  var stat = { clip: 0, file: 0, tts: 0, state: '' };      // kako su puštene najave u poslednjoj vožnji (piše na dnu menija Više)
+  function wav(data, sr) {
+    var v = new DataView(new ArrayBuffer(44 + data.length * 2)), w = function (o, s) { for (var i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+    w(0, 'RIFF'); v.setUint32(4, 36 + data.length * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, data.length * 2, true);
+    for (var i = 0; i < data.length; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, data[i])) * 32767, true);
+    return URL.createObjectURL(new Blob([v], { type: 'audio/wav' }));
+  }
+  function setSrc(url) { if (el._url) URL.revokeObjectURL(el._url); el._url = url; el.src = url; }
+  function unlock() {
+    if (unlocked) return;
+    if (!el) { el = new Audio(); el.preload = 'auto'; el.setAttribute('playsinline', ''); }
+    if (!el.paused) return;
+    setSrc(wav(new Float32Array(800), 8000));
+    var p = el.play(); if (p) p.then(function () { unlocked = true; }, function () {});
+  }
+  function playFile(list, rate, fail) {
+    if (!el) { fail(); return; }
+    var sr = 0, n = 0, gap = function (s) { return Math.round(s * sr); };
+    list.forEach(function (b) { if (b !== ',') sr = sr || b.sampleRate; });
+    list.forEach(function (b) { n += b === ',' ? gap(0.12) : Math.floor(b.length / rate) + gap(0.025); });
+    var out = new Float32Array(n), o = 0;
+    list.forEach(function (b) {
+      if (b === ',') { o += gap(0.12); return; }
+      var d = b.getChannelData(0), len = Math.floor(b.length / rate);
+      for (var i = 0; i < len; i++) { var x = i * rate, k = Math.floor(x), f = x - k; out[o + i] = (d[k] + ((d[k + 1] || 0) - d[k]) * f) * S.volume; }
+      o += len + gap(0.025);
+    });
+    var done = false, bad = function () { if (done) return; done = true; elUntil = 0; try { el.pause(); } catch (e) {} fail(); };
+    setSrc(wav(out, sr)); elUntil = performance.now() + n / sr * 1000;
+    var p = el.play(), url = el._url;
+    if (p) p.then(function () { if (!done) { done = true; stat.file++; } }, function () { if (el._url === url) bad(); else done = true; });
+    setTimeout(function () { if (el._url !== url) done = true; else if (el.paused || !el.currentTime) bad(); else done = true; }, 900);
+  }
+  /* nečujan ton drži zvuk budnim, da ga telefon ne uspava između krivina */
+  function keepAlive() {
+    if (!ctx || hum) return;
+    try { hum = ctx.createOscillator(); var g = ctx.createGain(); hum.frequency.value = 30; g.gain.value = 0.0002; hum.connect(g); g.connect(ctx.destination); hum.start(); } catch (e) { hum = null; }
+  }
+  /* početak i kraj vožnje. Na iPhone-u se glas tada čuje i u nečujnom režimu; van vožnje telefon sam odlučuje (potrebno i za mikrofon) */
+  function session(on) {
+    driving = on;
+    try { if (navigator.audioSession) navigator.audioSession.type = on ? 'playback' : 'auto'; } catch (e) {}
+    if (on) { stat = { clip: 0, file: 0, tts: 0, state: '' }; audio(); unlock(); keepAlive(); }
+    else {
+      if (hum) { try { hum.stop(); } catch (e) {} hum = null; }
+      if (el) { try { el.pause(); } catch (e) {} }
+      if (ctx) stat.state = ctx.state;
+      try { localStorage.setItem('suvozac.voiceStat', JSON.stringify(stat)); } catch (e) {}
+    }
+  }
 
   /* ---------- sintetički glas ---------- */
   function loadVoices() { voices = root.speechSynthesis ? speechSynthesis.getVoices() : []; }
@@ -74,7 +131,7 @@
     if (!root.speechSynthesis) return false;
     // ako se upravo pušta najava iz snimaka, sačekaj da se završi (da se dva glasa ne preklope)
     clearTimeout(waitT);
-    var left = ctx && ctx.state === 'running' ? playingUntil - ctx.currentTime : 0;
+    var left = Math.max(ctx && ctx.state === 'running' ? playingUntil - ctx.currentTime : 0, (elUntil - performance.now()) / 1000);
     if (left > 0.05) { waitT = setTimeout(function () { speakText(text, onFail); }, left * 1000); return true; }
     var u = new SpeechSynthesisUtterance(text);
     var v = pickVoice(S.lang);
@@ -91,6 +148,7 @@
       }
       if (onFail) onFail(e);
     };
+    u.onend = function () { if (ctx) audio(); };               // glas telefona ume da zaustavi AI glas: odmah ga vrati
     if (speechSynthesis.pending) speechSynthesis.cancel(); // stari pozivi gube smisao
     speechSynthesis.speak(u);
     return !!v;
@@ -236,11 +294,11 @@
   function stopClips() {
     sources.forEach(function (s) { try { s.stop(); } catch (e) {} });
     sources = []; playingUntil = 0;
+    if (el && elUntil) { elUntil = 0; try { el.pause(); } catch (e) {} }
   }
   /* silent: šta uraditi ako telefon uopšte ne pusti zvuk */
   function playKeys(keys, src, silent) {
-    var c = audio(); if (!c) return false;
-    var l = (src || '') + S.lang, list = [];
+    var c = audio(), l = (src || '') + S.lang, list = [];
     for (var i = 0; i < keys.length; i++) {
       if (keys[i] === ',') { list.push(','); continue; }
       var b = buffers[l + ':' + keys[i]];
@@ -249,9 +307,12 @@
     }
     stopClips(); // nova najava ima prednost
     if (root.speechSynthesis && speechSynthesis.speaking) speechSynthesis.cancel();
+    var rate = Math.max(0.8, Math.min(1.3, S.rate || 1)), last = function () { if (silent) silent(); };
+    if (stuck && c && c.state === 'running' && c.currentTime > stuckAt) stuck = false; // sam se oporavio
+    if (unlocked && (!c || stuck || c.state !== 'running')) { playFile(list, rate, last); return true; }
+    if (!c) return false;
     var t = c.currentTime + 0.03;
     var gain = c.createGain(); gain.gain.value = S.volume; gain.connect(c.destination);
-    var rate = Math.max(0.8, Math.min(1.3, S.rate || 1));
     list.forEach(function (b) {
       if (b === ',') { t += 0.12; return; }
       var src = c.createBufferSource(); src.buffer = b; src.playbackRate.value = rate;
@@ -262,8 +323,9 @@
     playingUntil = t;
     var t0 = c.currentTime, mine = sources[0];
     setTimeout(function () {
-      if (sources[0] !== mine || (c.state === 'running' && c.currentTime > t0)) return;
-      stuck = true; stopClips(); if (silent) silent();
+      if (sources[0] !== mine) return;
+      if (c.state === 'running' && c.currentTime > t0) { stat.clip++; return; }
+      stuck = true; stuckAt = c.currentTime; stopClips(); playFile(list, rate, last);
     }, 600);
     return true;
   }
@@ -278,9 +340,9 @@
         var k = I18N.clipKey(t);
         if (!k) ok = false; else keys.push(k);
       });
-      if (ok && playKeys(keys, src, function () { speakText(I18N.tokensText(tokens, S.lang)); })) return true;
+      if (ok && playKeys(keys, src, function () { stat.tts++; speakText(I18N.tokensText(tokens, S.lang)); })) return true;
     }
-    speakText(I18N.tokensText(tokens, S.lang));
+    stat.tts++; speakText(I18N.tokensText(tokens, S.lang));
     return false;
   }
   function missing(l, src) {

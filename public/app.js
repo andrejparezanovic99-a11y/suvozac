@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = 18;   // isti broj kao VERSION u sw.js; vidi se na dnu Podešavanja
+  var APP_VERSION = 19;   // isti broj kao VERSION u sw.js; vidi se na dnu Podešavanja
   var OSRM = 'https://router.project-osrm.org/route/v1/driving/';
   var NOMINATIM = 'https://nominatim.openstreetmap.org/search';
   var C = UI.COLOR;
@@ -65,6 +65,8 @@
   function showVersion() {
     var n = 0; I18N.recordList(S.lang).forEach(function (g) { n += g.items.length; });
     $('appVer').textContent = T('version') + ' ' + APP_VERSION + (Voice.hasPack(S.lang) ? ', ' + T('voiceAi') + ' ' + (n - Voice.missing(S.lang, 'ai:')) + '/' + n : '');
+    var v = store('voiceStat'); // poslednja vožnja: najave kao snimak / rezervni snimak / glas telefona, i stanje zvuka
+    if (v) $('appVer').textContent += ' (' + v.clip + '/' + v.file + '/' + v.tts + (v.state ? ' ' + v.state : '') + ')';
   }
   function applyLang() {
     document.documentElement.lang = S.lang;
@@ -877,7 +879,7 @@
       saveSettings(); syncSettingsUI(); applyMapStyle(); reanalyze(); toast(T('resetDone'));
     });
   };
-  UI.onOpen.morePage = syncSettingsUI;
+  UI.onOpen.morePage = function () { syncSettingsUI(); showVersion(); };
   UI.onOpen.pgLang = renderLangLists;
   UI.onOpen.pgMap = cacheInfo;
   $('btnTestVoice').onclick = function () {

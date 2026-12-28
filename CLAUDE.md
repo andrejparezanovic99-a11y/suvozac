@@ -37,6 +37,7 @@ PWA (web aplikacija koja se instalira na telefon). To je glasovni suvozač kao u
 - Brisanje naloga (`DELETE /api/account`): samo za prijavljenog, id uvek iz prijave. Briše profil, vremena, neodobrene predloge i Identity nalog; odobrene deonice ostaju sa `created_by = 'deleted'`. Podaci na telefonu ostaju.
 - Svaka vožnja počinje sa uključenim zvukom, i kad je prethodna bila utišana. Ikonica na dugmetu pokazuje stanje, a isključen zvuk je žut.
 - Na javnoj adresi Netlify (besplatan plan) dodaje bedž dole desno. Ne sakrivamo ga, nego mu ostavljamo mesto (`body.nl-space`, `--low` u `style.css`). Na probnim linkovima se ne vidi, pa izgled dna proveri i na glavnoj adresi.
+- AI glas ima dva puta: AudioContext, pa `<audio>` (`playFile` u `voice.js`), jer iPhone ume da zaustavi AudioContext usred prave vožnje. Glas telefona čita najavu tek ako oba ne uspeju. Na dnu menija Više u zagradi piše kako su puštene najave u poslednjoj vožnji: snimak/rezervni snimak/glas telefona i stanje zvuka.
 - Deonice predlažu korisnici, a objavljuju se tek kad ih administrator odobri.
 - Nema masovnog preuzimanja OSM mapa, jer to zabranjuju pravila OpenStreetMap-a.
 - Netlify Free plan ima 300 kredita mesečno, a svaka objava na produkciju košta 15. Izmene skupljaj u manje objava i za probu koristi deploy preview, koji je besplatan.
