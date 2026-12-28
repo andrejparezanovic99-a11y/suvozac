@@ -6,7 +6,7 @@
 - **Početni panel:** dužina, broj krivina, okvirno vreme i traka krivina (gore leve, dole desne, duža crta je oštrija). Povuci panel nagore za izbor puta, istoriju, brisanje i listu beležaka.
 - **Vožnja:** gornja kartica je u boji jačine krivine, sa velikom strelicom. Zelena je laka, žuta srednja, narandžasta oštra, crvena vrlo oštra i ukosnica. Kružni tok, napomene i cilj su svetli.
 - **Više:** sva podešavanja, svako na svom ekranu, i na dnu **Account** (ime vozača, politika privatnosti, odjava, brisanje naloga).
-- Mapa je podrazumevano tamna. Menja se u Više → Mapa.
+- Mapa je podrazumevano svetla. Tamna se uključuje u Više → Mapa.
 
 ## Šta je novo u verziji 5: Deonice
 

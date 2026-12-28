@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = 19;   // isti broj kao VERSION u sw.js; vidi se na dnu Podešavanja
+  var APP_VERSION = 20;   // isti broj kao VERSION u sw.js; vidi se na dnu Podešavanja
   var OSRM = 'https://router.project-osrm.org/route/v1/driving/';
   var NOMINATIM = 'https://nominatim.openstreetmap.org/search';
   var C = UI.COLOR;
@@ -41,7 +41,7 @@
     skipFlat: false, sayDist: true, sayJunctions: true,
     timer: true, countdown: true, autoCountdown: true, beeps: true, autoSplit: true,
     keepAwake: true, sim: 70,
-    darkMap: true, vDark: 1, perfMode: false, perspective: true, v3d: 1, trackMode: false,
+    darkMap: false, vLight: 1, perfMode: false, perspective: true, v3d: 1, trackMode: false,
     precision: 5, maxRadius: 500,
     comfort: { 1: 30, 2: 45, 3: 60, 4: 80, 5: 105, 6: 140 },
     leadTable: [40, 65, 130, 150, 190, 220],
@@ -51,7 +51,7 @@
   var S = Object.assign({}, clone(DEF), store('settings') || {});
   if (!firstRun && !store('settings').v3d) { S.perspective = true; S.v3d = 1; } // od v7 je 3D mapa u vožnji podrazumevana (posle toga važi izbor korisnika)
   if (!firstRun && !store('settings').vAi) { if (S.voiceName === 'auto') S.voiceName = 'ai'; S.vAi = 1; } // od v8 je ugrađeni glas podrazumevan; ručno izabran glas ostaje
-  if (!firstRun && !store('settings').vDark) { S.darkMap = true; S.vDark = 1; } // od v13 je tamna mapa podrazumevana; posle toga važi izbor korisnika
+  if (!firstRun && !store('settings').vLight) { S.darkMap = false; S.vLight = 1; } // od v20 je svetla mapa podrazumevana; posle toga važi izbor korisnika
   if (S.speedWarn === 'off') S.warnOn = false; delete S.speedWarn; delete S.lead;
   function saveSettings() { try { store('settings', S); } catch (e) {} }
   function L() { return I18N.LANGS[S.lang] || I18N.LANGS.en; }
@@ -134,6 +134,7 @@
     }
     var driving = !!drive, b = document.body.classList;
     map.getContainer().classList.toggle('grid', !!S.perfMode && (driving || !!state.result));
+    b.toggle('lightmap', !dark);
     b.toggle('track', driving && !!S.trackMode);
     b.toggle('persp', driving && !!S.perspective);
     $('attrib').hidden = !(b.contains('persp') || (driving && S.trackMode));

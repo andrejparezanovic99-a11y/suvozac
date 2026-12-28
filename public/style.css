@@ -62,6 +62,7 @@ h1, h2 { font: italic 800 30px/1.05 var(--cond); }
 
 /* mapa */
 #map { position: fixed; inset: 0; background: #141412; }
+body.lightmap #map { background: #F2EFE9; } /* boja podloge dok se pločice učitavaju */
 .leaflet-container { font: inherit; }
 .leaflet-control-attribution { font-size: 10px; background: #000a !important; color: var(--mute) !important; }
 .leaflet-control-attribution a { color: var(--mute) !important; }
@@ -76,6 +77,7 @@ h1, h2 { font: italic 800 30px/1.05 var(--cond); }
 div.me { width: 22px; height: 22px; border-radius: 50%; background: var(--acc); border: 4px solid #000; box-shadow: 0 0 0 2px var(--ink); }
 #map.grid .leaflet-tile-pane, body.track #map .leaflet-tile-pane { visibility: hidden; }
 #map.grid { background-image: linear-gradient(#24231f 1px, transparent 1px), linear-gradient(90deg, #24231f 1px, transparent 1px); background-size: 40px 40px; }
+body.lightmap #map.grid { background-image: linear-gradient(#DAD6CB 1px, transparent 1px), linear-gradient(90deg, #DAD6CB 1px, transparent 1px); }
 body.track #map { background: #000 !important; }
 #attrib { position: fixed; z-index: 1000; right: 6px; bottom: calc(var(--sheet-h, 190px) + 4px); font-size: 10px; color: var(--mute); background: #000a; padding: 1px 5px; border-radius: 4px; }
 
