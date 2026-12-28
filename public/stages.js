@@ -1,11 +1,11 @@
-/* Suvozač — Deonice: zajedničke staze, profili vozača i tabele vremena.
+/* Rally co-driver — Deonice: zajedničke staze, profili vozača i tabele vremena.
  * Server: /api/* (Netlify funkcija + baza), nalozi: Netlify Identity. */
 (function () {
   'use strict';
 
   var A = window.Suvozac, ID = window.NetlifyIdentity;
   var $ = function (id) { return document.getElementById(id); };
-  var T = A.T, esc = A.esc, fmtTime = A.fmtTime;
+  var UI = window.UI, T = A.T, esc = A.esc, fmtTime = A.fmtTime;
 
   var me = { user: null, profile: null, admin: false, loaded: false };
   var stages = [], pending = [], detailId = null, authMode = 'login', idSettings = null;
@@ -39,29 +39,61 @@
 
   /* ---------------- prijava ---------------- */
   function renderAuthBar() {
+    renderAccount();
     var b = $('authBar');
     if (!me.user) {
       b.innerHTML = '<div class="ab-txt">' + esc(T('loginToRank')) + '</div><button type="button" class="primary" id="abLogin">' + esc(T('login')) + '</button>';
     } else if (!me.profile) {
-      b.innerHTML = '<div class="ab-txt">' + esc(T('needProfile')) + '</div><button type="button" class="primary" id="abProfile">' + esc(T('profile')) + '</button>';
+      b.innerHTML = '<div class="ab-txt">' + esc(T('needProfile')) + '</div><button type="button" class="primary" id="abProfile">' + esc(T('driverName')) + '</button>';
     } else {
-      b.innerHTML = '<div class="ab-me"><span class="avatar">' + esc(me.profile.nickname.slice(0, 1).toUpperCase()) + '</span><span><b>' + esc(me.profile.nickname) + '</b>' +
-        '<small>' + esc(me.profile.car || me.user.email || '') + (me.admin ? ' · ' + esc(T('admin')) : '') + '</small></span></div>' +
-        '<button type="button" class="ghost" id="abProfile">' + esc(T('profile')) + '</button>';
+      b.innerHTML = '<div class="ab-me">' + UI.icon('account') + '<span><b>' + esc(me.profile.nickname) + '</b>' +
+        '<small>' + esc(me.profile.car || me.user.email || '') + (me.admin ? ', ' + esc(T('admin').toLowerCase()) : '') + '</small></span></div>' +
+        '<button type="button" class="ghost" id="abProfile">' + esc(T('account')) + '</button>';
     }
     var l = $('abLogin'); if (l) l.onclick = openAuth;
-    var p = $('abProfile'); if (p) p.onclick = openProfile;
+    var p = $('abProfile'); if (p) p.onclick = me.profile ? function () { UI.open('pgAccount'); } : openProfile;
   }
+
+  /* ---------------- Account: ime vozača, privatnost, odjava, brisanje ---------------- */
+  function renderAccount() {
+    function row(ic, key, id, val, red) {
+      return '<button type="button" class="mrow' + (red ? ' red' : '') + '" ' + id + '>' + UI.icon(ic) + '<span>' + esc(T(key)) + '</span>' +
+        (val != null ? '<b class="mval">' + esc(val) + '</b>' + '<i class="ic chev">' + UI.icon('chevron') + '</i>' : '') + '</button>';
+    }
+    var priv = row('privacy', 'privacy', 'data-open="pgPrivacy"', '');
+    $('accountBox').innerHTML = !me.user
+      ? '<p class="tip">' + esc(T('loginToRank')) + '</p><button type="button" class="primary wide" id="acLogin">' + esc(T('login')) + '</button><div class="mgroup">' + priv + '</div>'
+      : '<div class="mgroup">' + row('account', 'driverName', 'id="acName"', me.profile ? me.profile.nickname : '') + priv + row('signout', 'signOut', 'id="acOut"') + '</div>' +
+        '<div class="mgroup">' + row('trash', 'delAcc', 'id="acDel"', null, true) + '</div><p class="tip center">' + esc(me.user.email || '') + '</p>';
+    if ($('acLogin')) $('acLogin').onclick = openAuth;
+    if ($('acName')) $('acName').onclick = openProfile;
+    if ($('acOut')) $('acOut').onclick = signOut;
+    if ($('acDel')) $('acDel').onclick = function () { $('delMsg').textContent = ''; $('btnDelYes').disabled = false; $('dlgDelete').showModal(); };
+  }
+  function forgetMe() { me.user = null; me.profile = null; me.admin = false; renderAuthBar(); loadAll(); }
+  function signOut() { ID.logout().catch(function () {}).then(function () { forgetMe(); A.toast(T('signedOut')); }); }
+  $('btnDelYes').onclick = function () {
+    var b = this; b.disabled = true; $('delMsg').textContent = T('loading');
+    api('DELETE', 'account').then(function () {
+      setPendingRuns([]);                                 // neposlata vremena pripadala su obrisanom nalogu
+      return ID.logout().catch(function () {});           // nalog više ne postoji; ovo samo čisti prijavu na telefonu
+    }).then(function () { $('dlgDelete').close(); forgetMe(); A.toast(T('delAccDone'), 5000); })
+      .catch(function (e) { b.disabled = false; $('delMsg').textContent = T('delAccErr'); console.error(e); });
+  };
+  function renderPrivacy() { $('privacyBox').innerHTML = window.privacyHtml(A.settings.lang, esc); }
+  UI.onOpen.pgPrivacy = renderPrivacy;
+  UI.onOpen.pgAccount = function () { renderAccount(); if (!me.loaded) refreshMe(); };
 
   function openAuth() {
     $('authMsg').textContent = '';
+    $('authWhy').hidden = !linkId(); $('authWhy').textContent = linkId() ? T('loginForProp') : '';
     setAuthMode('login');
     ID.getSettings().then(function (st) {
       idSettings = st;
       $('btnGoogle').hidden = !(st.providers && st.providers.google);
       $('authForm').querySelector('.or').hidden = $('btnGoogle').hidden;
       document.querySelector('.tab3[data-am="signup"]').hidden = !!st.disableSignup;
-    }).catch(function () { $('authMsg').textContent = T('authOff'); $('btnGoogle').hidden = true; });
+    }).catch(function () { $('authMsg').textContent = T('authOff'); $('btnGoogle').hidden = true; $('authForm').querySelector('.or').hidden = true; });
     $('dlgAuth').showModal();
   }
   function setAuthMode(m) {
@@ -87,7 +119,7 @@
         $('authMsg').textContent = T('confirmSent'); setAuthMode('login'); return;
       }
       $('dlgAuth').close();
-      return refreshMe().then(function () { if (!me.profile) openProfile(); loadAll(); });
+      return refreshMe().then(function () { if (linkId()) { openLinked(); return; } if (!me.profile) openProfile(); loadAll(); });
     }).catch(function () { $('authMsg').textContent = T('authErr'); });
   });
   $('btnForgot').onclick = function () {
@@ -112,92 +144,117 @@
       me.profile = j.profile; renderAuthBar(); $('dlgProfile').close(); flushPending(); loadAll();
     }).catch(function (err) { $('pfMsg').textContent = errText(err); });
   });
-  $('btnLogout').onclick = function () {
-    ID.logout().catch(function () {}).then(function () {
-      me.user = null; me.profile = null; me.admin = false; $('dlgProfile').close(); renderAuthBar(); loadAll();
-    });
-  };
 
   /* ---------------- spisak deonica ---------------- */
   function kindBadge(s) {
     return s.kind === 'regularity'
-      ? '<span class="kb reg">' + esc(T('kindReg').split(' — ')[0]) + ' · ' + s.target_kmh + ' km/h</span>'
+      ? '<span class="kb reg">' + esc(T('kindReg').split(' — ')[0]) + ', ' + s.target_kmh + ' km/h</span>'
       : '<span class="kb closed">' + esc(T('kindClosed')) + '</span>';
   }
   function bestText(s) {
     if (!s.runs) return '';
-    return s.kind === 'regularity' ? '±' + (s.best_diff / 1000).toFixed(1) + ' s' : fmtTime(s.best_ms);
+    return s.kind === 'regularity' ? '±' + A.fmtNum(s.best_diff / 1000) + ' s' : fmtTime(s.best_ms);
   }
+  function listHtml(html) { $('stList').innerHTML = html; $('offeredList').innerHTML = html; }
   function renderList() {
-    var box = $('stList');
-    if (!stages.length) { box.innerHTML = '<p class="tip">' + esc(T('noStages')) + '</p>'; return; }
-    box.innerHTML = stages.map(function (s) {
+    var html = !stages.length ? '<div class="empty">' + UI.icon('stages') + '<h2>' + esc(T('noStages')) + '</h2><p>' + esc(T('noStagesD')) + '</p><button type="button" class="primary" data-propose>' + esc(T('propose')) + '</button></div>' : stages.map(function (s) {
       return '<button type="button" class="scard" data-id="' + s.id + '"><span class="sc-top"><b>' + esc(s.name) + '</b>' + kindBadge(s) + '</span>' +
-        '<span class="sc-bot"><span>' + (s.length_m / 1000).toFixed(1) + ' km · ' + (s.runs || 0) + ' ' + esc(T('runsCount')) + '</span>' +
+        '<span class="sc-bot"><span>' + A.fmtNum(s.length_m / 1000) + ' km, ' + esc(A.plural('runsP', s.runs || 0)) + '</span>' +
         (s.runs ? '<span class="best">' + esc(T('bestTime')) + ' ' + bestText(s) + '</span>' : '') + '</span></button>';
     }).join('');
+    listHtml(html);
   }
-  $('stList').addEventListener('click', function (e) { var b = e.target.closest('.scard'); if (b) openDetail(+b.dataset.id); });
+  function onList(e) {
+    var b = e.target.closest('.scard'); if (b) { openDetail(+b.dataset.id); return; }
+    if (e.target.closest('[data-propose]')) { UI.tab('stagesPage'); setStTab('prop'); }
+  }
+  $('stList').addEventListener('click', onList); $('offeredList').addEventListener('click', onList);
 
   function loadAll() {
-    $('stList').innerHTML = '<p class="tip">' + esc(T('loading')) + '</p>';
+    listHtml('<p class="tip">' + esc(T('loading')) + '</p>');
     api('GET', 'stages').then(function (j) { stages = j.stages || []; renderList(); })
-      .catch(function (err) { $('stList').innerHTML = '<p class="tip">' + esc(err.status === 404 ? T('serverOff') : T('netErr')) + '</p>'; });
+      .catch(function (err) { listHtml('<p class="tip">' + esc(err.status === 404 ? T('serverOff') : T('netErr')) + '</p>'); });
     loadPending();
+    if (detailId && !$('stagePage').hidden) openDetail(detailId); // npr. posle prijave: pokaži i moje rezultate
   }
   function loadPending() {
     if (!me.user) { pending = []; renderProposals(); return; }
     api('GET', 'stages?status=pending').then(function (j) { pending = j.stages || []; renderProposals(); }).catch(function () { pending = []; renderProposals(); });
   }
 
-  /* ---------------- detalji i tabela ---------------- */
+  /* ---------------- detalji: moji rezultati, pa tabela svih vozača ---------------- */
+  function fmtDate(d) { return new Date(d).toLocaleDateString(A.settings.lang); }
+  function fact(l, x) { return '<div><small>' + esc(l) + '</small><b>' + x + '</b></div>'; }
+  function diffTxt(ms) { return '±' + A.fmtNum(ms / 1000); }
+
+  function mineHtml(st, lb, mine) {
+    var reg = st.kind === 'regularity', head = '<div class="minebox"><h3 class="lbh">' + esc(T('yourResults')) + '</h3>';
+    if (!me.user) return head + '<p class="tip">' + esc(T('loginToRank')) + '</p><button type="button" class="secondary" id="dtLogin">' + esc(T('login')) + '</button></div>';
+    if (!mine.length) return head + '<p class="tip">' + esc(T('noMine')) + '</p></div>';
+    var best = mine.reduce(function (a, b) { return (reg ? b.diff_ms < a.diff_ms : b.time_ms < a.time_ms) ? b : a; });
+    var avg = mine.reduce(function (s, r) { return s + r.time_ms; }, 0) / mine.length;
+    return head + '<div class="stfacts">' + (lb.me ? fact(T('yourRank'), lb.me.rank) : '') + fact(T('bestTime'), fmtTime(best.time_ms)) +
+      fact(T('lastRun'), fmtTime(mine[0].time_ms)) + fact(T('avgTime'), fmtTime(avg)) + '</div>' +
+      '<details><summary>' + esc(T('allMine')) + ' (' + mine.length + ')</summary><table class="lb runs"><tbody>' + mine.map(function (r) {
+        return '<tr' + (r === best ? ' class="best"' : '') + '><td>' + esc(fmtDate(r.date)) + '<small>' + esc(T('avg')) + ' ' + A.fmtNum(Number(r.avg_kmh || 0)) + ' km/h' +
+          (r.max_kmh ? ', ' + esc(T('maxSp')) + ' ' + Math.round(r.max_kmh) + ' km/h' : '') + (r.jump ? ', ' + esc(T('jumpTag')) : '') + '</small></td>' +
+          '<td class="tm">' + fmtTime(r.time_ms) + '</td>' + (reg ? '<td class="tm df">' + diffTxt(r.diff_ms) + '</td>' : '') + '</tr>';
+      }).join('') + '</tbody></table></details></div>';
+  }
+  /* rows: sve vožnje (all) ili najbolja po vozaču */
+  function rowsHtml(rows, reg, all) {
+    return rows.map(function (x) {
+      var info = [x.car, all ? fmtDate(x.date) : (x.runs > 1 ? A.plural('runsP', x.runs) : ''), x.jump ? T('jumpTag') : ''].filter(Boolean).join(', ');
+      return '<tr' + (x.me ? ' class="me"' : '') + '><td class="rk r' + x.rank + '">' + x.rank + '</td><td><b>' + esc(x.nickname) + '</b><small>' + esc(info) + '</small></td>' +
+        '<td class="tm">' + fmtTime(x.time_ms) + '</td>' + (reg ? '<td class="tm df">' + diffTxt(x.diff_ms) + '</td>' : '') + '</tr>';
+    }).join('');
+  }
+  function tableHtml(rows, reg, all) {
+    return rows.length ? '<table class="lb' + (all ? ' all' : '') + '"><thead><tr><th>#</th><th>' + esc(T('driver')) + '</th><th class="tm">' + esc(T('time')) + '</th>' +
+      (reg ? '<th class="tm">' + esc(T('diff')) + '</th>' : '') + '</tr></thead><tbody>' + rowsHtml(rows, reg, all) + '</tbody></table>' : '<p class="tip">' + esc(T('noRuns2')) + '</p>';
+  }
+
   function openDetail(id) {
-    detailId = id;
-    $('stListView').hidden = true; $('stDetail').hidden = false;
+    detailId = id; UI.open('stagePage');
     $('stDetail').innerHTML = '<p class="tip">' + esc(T('loading')) + '</p>';
-    $('stagesPage').scrollTop = 0;
-    Promise.all([api('GET', 'stages/' + id), api('GET', 'stages/' + id + '/leaderboard')]).then(function (r) {
-      var st = r[0].stage, lb = r[1];
+    Promise.all([api('GET', 'stages/' + id), api('GET', 'stages/' + id + '/leaderboard'), api('GET', 'stages/' + id + '/runs')]).then(function (r) {
+      if (detailId !== id) return;
+      var st = r[0].stage, lb = r[1], all = r[2].rows || [], total = r[2].total || 0;
       var reg = st.kind === 'regularity';
-      var rows = lb.rows || [];
-      var table = rows.length ? '<table class="lb"><thead><tr><th>#</th><th>' + esc(T('driver')) + '</th><th>' + esc(T('time')) + '</th>' +
-        (reg ? '<th>' + esc(T('diff')) + '</th>' : '') + '</tr></thead><tbody>' + rows.map(function (x) {
-          return '<tr' + (x.me ? ' class="me"' : '') + '><td class="rk">' + x.rank + '</td><td><b>' + esc(x.nickname) + '</b><small>' + esc(x.car || '') +
-            (x.runs > 1 ? (x.car ? ' · ' : '') + x.runs + ' ' + esc(T('runsCount')) : '') + (x.jump ? ' · ' + esc(T('jumpTag')) : '') + '</small></td>' +
-            '<td class="tm">' + fmtTime(x.time_ms) + '</td>' + (reg ? '<td class="tm df">±' + (x.diff_ms / 1000).toFixed(1) + '</td>' : '') + '</tr>';
-        }).join('') + '</tbody></table>' : '<p class="tip">' + esc(T('noRuns2')) + '</p>';
       $('stDetail').innerHTML =
-        '<button type="button" class="linkback" id="dtBack">‹ ' + esc(T('backList')) + '</button>' +
         '<div class="sthead"><h2>' + esc(st.name) + '</h2>' + kindBadge(st) + '</div>' +
         (st.description ? '<p class="tip">' + esc(st.description) + '</p>' : '') +
         '<p class="tip">' + esc(reg ? T('kindRegD') : T('kindClosedD')) + '</p>' +
-        '<div class="stfacts"><div><small>km</small><b>' + (st.length_m / 1000).toFixed(2) + '</b></div>' +
-        (reg ? '<div><small>' + esc(T('targetTime')) + '</small><b>' + fmtTime(st.target_ms) + '</b></div>' : '') +
-        (lb.me ? '<div><small>' + esc(T('yourRank')) + '</small><b>' + lb.me.rank + '/' + rows.length + '</b></div>' : '') + '</div>' +
+        '<div class="stfacts">' + fact('km', A.fmtNum(st.length_m / 1000, 2)) + (reg ? fact(T('targetTime'), fmtTime(st.target_ms)) : '') + '</div>' +
         '<button type="button" class="primary wide" id="dtLoad">' + esc(T('loadDrive')) + '</button>' +
-        '<h3 class="lbh">' + esc(T('leaderboard')) + '</h3>' + table +
+        mineHtml(st, lb, r[2].mine || []) +
+        '<h3 class="lbh">' + esc(T('leaderboard')) + '</h3>' +
+        '<div class="tabs"><button type="button" class="tab5 on" data-v="all">' + esc(T('allTimes')) + ' (' + total + ')</button><button type="button" class="tab5" data-v="best">' + esc(T('byDriver')) + '</button></div>' +
+        '<div id="dtTable"></div><button type="button" class="ghost wide" id="dtMore" hidden>' + esc(T('showMore')) + '</button>' +
         (me.admin ? '<button type="button" class="slant danger-o" id="dtDel">' + esc(T('deleteStage')) + '</button>' : '');
-      $('dtBack').onclick = closeDetail;
-      $('dtLoad').onclick = function () { A.loadStage(st); $('stagesPage').hidden = true; };
+      var view = 'all';
+      function draw() {
+        $('dtTable').innerHTML = view === 'all' ? tableHtml(all, reg, true) : tableHtml(lb.rows || [], reg, false);
+        $('dtMore').hidden = view !== 'all' || all.length >= total;
+        document.querySelectorAll('.tab5').forEach(function (t) { t.classList.toggle('on', t.dataset.v === view); });
+      }
+      draw();
+      document.querySelectorAll('.tab5').forEach(function (t) { t.onclick = function () { view = t.dataset.v; draw(); }; });
+      $('dtMore').onclick = function () {
+        var b = this; b.disabled = true;
+        api('GET', 'stages/' + id + '/runs?offset=' + all.length).then(function (j) { all = all.concat(j.rows); total = j.rows.length ? j.total : all.length; b.disabled = false; draw(); })
+          .catch(function (e) { b.disabled = false; A.toast(errText(e)); });
+      };
+      if ($('dtLogin')) $('dtLogin').onclick = openAuth;
+      $('dtLoad').onclick = function () { UI.home(); A.loadStage(st); };
       var del = $('dtDel');
       if (del) del.onclick = function () {
-        confirmBox(T('confirmDelete')).then(function (yes) {
-          if (yes) api('DELETE', 'stages/' + st.id).then(function () { closeDetail(); loadAll(); }).catch(function (e) { A.toast(errText(e)); });
+        A.confirmBox(T('confirmDelete')).then(function (yes) {
+          if (yes) api('DELETE', 'stages/' + st.id).then(function () { detailId = null; UI.back(); loadAll(); }).catch(function (e) { A.toast(errText(e)); });
         });
       };
-    }).catch(function (err) { $('stDetail').innerHTML = '<p class="tip">' + esc(errText(err)) + '</p><button type="button" class="linkback" id="dtBack">‹ ' + esc(T('backList')) + '</button>'; $('dtBack').onclick = closeDetail; });
+    }).catch(function (err) { $('stDetail').innerHTML = '<p class="tip">' + esc(errText(err)) + '</p>'; });
   }
-  function closeDetail() { detailId = null; $('stDetail').hidden = true; $('stListView').hidden = false; }
-
-  function confirmBox(text) {
-    return new Promise(function (res) {
-      $('cfText').textContent = text;
-      var d = $('dlgConfirm');
-      d.onclose = function () { res(d.returnValue === 'yes'); };
-      d.showModal();
-    });
-  }
-
   /* ---------------- predlozi ---------------- */
   function renderProposals() {
     var cnt = $('propCount');
@@ -210,7 +267,7 @@
     box.innerHTML = pending.map(function (s) {
       var st = s.status === 'rejected' ? T('statusRejected') : T('statusPending');
       return '<div class="scard pend" data-id="' + s.id + '"><span class="sc-top"><b>' + esc(s.name) + '</b>' + kindBadge(s) + '</span>' +
-        '<span class="sc-bot"><span>' + (s.length_m / 1000).toFixed(1) + ' km · ' + esc(st) + (s.author ? ' · ' + esc(T('by')) + ' ' + esc(s.author) : '') + '</span></span>' +
+        '<span class="sc-bot"><span>' + A.fmtNum(s.length_m / 1000) + ' km, ' + esc(st) + (s.author ? ', ' + esc(T('by')) + ' ' + esc(s.author) : '') + '</span></span>' +
         (s.description ? '<small class="tip">' + esc(s.description) + '</small>' : '') +
         '<span class="row"><button type="button" class="ghost" data-act="map">' + esc(T('loadDrive')) + '</button>' +
         (me.admin && s.status === 'pending' ? '<button type="button" class="ghost danger-o" data-act="reject">' + esc(T('reject')) + '</button>' +
@@ -220,19 +277,67 @@
   $('pendingList').addEventListener('click', function (e) {
     var b = e.target.closest('button[data-act]'); if (!b) return;
     var id = +b.closest('.pend').dataset.id, s = pending.find(function (x) { return x.id === id; });
-    if (b.dataset.act === 'map') { A.loadStage(s); $('stagesPage').hidden = true; return; }
+    if (b.dataset.act === 'map') { UI.home(); if (me.admin && s.status === 'pending') review(s); else A.loadStage(s); return; }
     b.disabled = true;
     api('POST', 'stages/' + id + '/review', { action: b.dataset.act }).then(function () { loadAll(); })
       .catch(function (err) { b.disabled = false; A.toast(errText(err)); });
   });
+
+  /* ---------------- pregled jednog predloga: ruta na mapi, Odobri i Odbij (samo administrator; server proverava) ---------------- */
+  var reviewed = null;
+  function endReview() { reviewed = null; $('reviewBox').hidden = true; document.body.classList.remove('review'); }
+  A.hooks.onNewRoute = endReview;                          // čim se na mapi otvori druga ruta, pregled je gotov
+  function review(s) {
+    A.loadStage(s);                                        // poziva i endReview za prethodni
+    reviewed = s; document.body.classList.add('review');
+    var done = s.status !== 'pending';
+    $('rvMeta').textContent = (s.kind === 'regularity' ? T('kindReg') + ', ' + s.target_kmh + ' km/h' : T('kindClosed')) + ', ' + T('by') + ' ' + (s.author || '?') + '.' +
+      (done ? ' ' + T(s.status === 'approved' ? 'propWasOk' : 'propWasNo') : '');
+    $('rvDesc').textContent = s.description || '';
+    $('rvYes').hidden = $('rvNo').hidden = done; $('rvYes').disabled = $('rvNo').disabled = false;
+    $('reviewBox').hidden = false;
+    A.showRoute(true);                                     // panel je sada viši, pa ponovo uklopi celu rutu
+  }
+  function decide(action) {
+    var s = reviewed; if (!s) return;
+    $('rvYes').disabled = $('rvNo').disabled = true;
+    api('POST', 'stages/' + s.id + '/review', { action: action }).then(function () {
+      A.toast(T(action === 'approve' ? 'propOk' : 'propNo'), 4000);
+      if (reviewed === s) $('btnClear').click();
+      UI.tab('stagesPage');
+    }).catch(function (e) { $('rvYes').disabled = $('rvNo').disabled = false; A.toast(e.status === 403 || e.status === 401 ? T('adminOnly') : errText(e), 4000); });
+  }
+  $('rvYes').onclick = function () { decide('approve'); };
+  $('rvNo').onclick = function () { decide('reject'); };
+
+  /* link iz maila: /?predlog=12. Broj se pamti dok traje prijava (i preko Google-a), pa se posle nje otvara predlog. */
+  function linkId() { try { return +sessionStorage.getItem('suvozac.predlog') || 0; } catch (e) { return 0; } }
+  function clearLink() { try { sessionStorage.removeItem('suvozac.predlog'); } catch (e) {} }
+  (function () {
+    var q = new URLSearchParams(location.search), id = q.get('predlog'); if (id == null) return;
+    q.delete('predlog');
+    var rest = q.toString(); history.replaceState(history.state, '', location.pathname + (rest ? '?' + rest : '') + location.hash);
+    if (/^\d{1,9}$/.test(id)) { try { sessionStorage.setItem('suvozac.predlog', id); } catch (e) {} }
+  })();
+  function openLinked() {
+    var id = linkId(); if (!id) return;
+    if ($('dlgLang').open) { $('dlgLang').addEventListener('close', openLinked, { once: true }); return; } // prvo otvaranje: prvo jezik
+    if (!me.user) { openAuth(); return; }
+    api('GET', 'stages/' + id + '/proposal').then(function (j) { clearLink(); UI.home(); review(j.stage); })
+      .catch(function (e) {
+        if (e.status === 401) { openAuth(); return; }
+        if (e.status === 403 || e.status === 404) clearLink();
+        A.toast(e.status === 403 ? T('adminOnly') : (e.status === 404 ? T('propGone') : errText(e)), 6000);
+      });
+  }
 
   function renderProposeBox() {
     var box = $('proposeBox');
     if (!me.user || !me.profile) { box.innerHTML = '<p class="tip">' + esc(me.user ? T('needProfile') : T('loginToRank')) + '</p>'; return; }
     var r = A.curRoute(), res = A.state.result;
     if (!r || !res || r.stage) { box.innerHTML = '<p class="tip">' + esc(T('noRouteForStage')) + '</p>'; return; }
-    var km = (res.route.length / 1000).toFixed(2);
-    box.innerHTML = '<form id="propForm" class="pform"><h3>' + esc(T('propose')) + ' · ' + km + ' km</h3><p class="tip">' + esc(T('proposeHint')) + '</p>' +
+    var km = A.fmtNum(res.route.length / 1000, 2);
+    box.innerHTML = '<form id="propForm" class="pform"><h3>' + esc(T('propose')) + ', ' + km + ' km</h3><p class="tip">' + esc(T('proposeHint')) + '</p>' +
       '<label class="fld"><span>' + esc(T('stageName')) + '</span><input id="ppName" type="text" maxlength="60" value="' + esc(A.state.routeName || '') + '"></label>' +
       '<label class="kopt"><input type="radio" name="ppKind" value="regularity" checked><span><b>' + esc(T('kindReg')) + '</b><small>' + esc(T('kindRegD')) + '</small></span></label>' +
       '<label class="kopt"><input type="radio" name="ppKind" value="closed"><span><b>' + esc(T('kindClosed')) + '</b><small>' + esc(T('kindClosedD')) + '</small></span></label>' +
@@ -257,18 +362,13 @@
   }
 
   /* ---------------- tabovi i stranica ---------------- */
-  document.querySelectorAll('.tab2').forEach(function (t) {
-    t.onclick = function () {
-      document.querySelectorAll('.tab2').forEach(function (x) { x.classList.toggle('on', x === t); });
-      $('stList').hidden = t.dataset.st !== 'list'; $('stProp').hidden = t.dataset.st !== 'prop';
-      if (t.dataset.st === 'prop') renderProposals();
-    };
-  });
-  $('btnStages').onclick = function () {
-    closeDetail(); A.openPage('stagesPage');
-    (me.loaded ? Promise.resolve() : refreshMe()).then(loadAll);
-  };
-  $('stBack').onclick = function () { if (detailId) closeDetail(); else $('stagesPage').hidden = true; };
+  function setStTab(v) {
+    document.querySelectorAll('.tab2').forEach(function (x) { x.classList.toggle('on', x.dataset.st === v); });
+    $('stList').hidden = v !== 'list'; $('stProp').hidden = v !== 'prop';
+    if (v === 'prop') renderProposals();
+  }
+  document.querySelectorAll('.tab2').forEach(function (t) { t.onclick = function () { setStTab(t.dataset.st); }; });
+  UI.onOpen.stagesPage = UI.onOpen.pgOffered = function () { (me.loaded ? Promise.resolve() : refreshMe()).then(loadAll); };
 
   /* ---------------- upis vremena posle vožnje deonice ---------------- */
   function pendingRuns() { return A.store('pendingRuns') || []; }
@@ -290,6 +390,7 @@
       });
     }, Promise.resolve()).then(function () {
       setPendingRuns(keep);
+      if (sent && keep.length) setTimeout(flushPending, 22000); // server prima jednu vožnju na 20 s
       if (sent) A.toast(T('pendingSent').replace('{n}', sent), 4000);
     });
   }
@@ -297,7 +398,7 @@
     if (!f.stage) return;
     if (f.sim) { setTimeout(function () { A.toast(T('simNoRank'), 4000); }, 5500); return; }
     var run = { stage_id: f.stage.id, time_ms: f.ms, max_kmh: f.maxKmh, jump: f.jump };
-    var save = function () { var l = pendingRuns(); l.push(run); setPendingRuns(l.slice(-20)); };
+    var save = function () { var l = pendingRuns(); l.push(run); setPendingRuns(l.slice(-200)); };
     if (!me.user || !me.profile) { save(); setTimeout(function () { A.toast(T('willSubmit'), 5000); }, 5500); return; }
     setTimeout(function () {
       submit(run).catch(function (e) {
@@ -305,16 +406,17 @@
       });
     }, 5000); // posle izgovorenog vremena
   };
-  A.hooks.onLang = function () { renderAuthBar(); renderList(); renderProposals(); if (detailId) openDetail(detailId); };
+  A.hooks.onLang = function () { renderAuthBar(); renderList(); renderProposals(); };
 
   /* ---------------- pokretanje: link iz emaila / povratak sa Google-a ---------------- */
   if (ID && ID.handleAuthCallback) {
     ID.handleAuthCallback().then(function (r) {
+      if (linkId()) { if (r && location.hash) history.replaceState(history.state, '', location.pathname + location.search); refreshMe().then(openLinked); return; }
       if (r) {
         if (location.hash) history.replaceState(null, '', location.pathname + location.search);
-        refreshMe().then(function () { $('btnStages').click(); if (!me.profile && me.user) openProfile(); });
+        refreshMe().then(function () { UI.tab('stagesPage'); if (!me.profile && me.user) openProfile(); });
       } else refreshMe();
-    }).catch(function () { refreshMe(); });
+    }).catch(function () { refreshMe().then(openLinked); });
   }
   renderAuthBar();
 })();

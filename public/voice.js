@@ -19,10 +19,21 @@
   function audio() {
     try {
       ctx = ctx || new (root.AudioContext || root.webkitAudioContext)();
-      if (ctx.state === 'suspended') ctx.resume();
+      // iPhone posle druge aplikacije, poziva ili zaključavanja ume da ostane u stanju 'interrupted', ne samo 'suspended'
+      if (ctx.state !== 'running') { var p = ctx.resume(); if (p && p.catch) p.catch(function () {}); }
     } catch (e) { ctx = null; }
     return ctx;
   }
+  /* dodir na ekran: jedini trenutak kad telefon sigurno dozvoljava zvuk */
+  var stuck = false;
+  root.addEventListener('pointerdown', function () {
+    if (!ctx || (ctx.state === 'running' && !stuck)) return;
+    if (stuck) { stuck = false; try { ctx.close(); } catch (e) {} ctx = null; } // stari se ne oporavlja: napravi nov (snimci ostaju učitani)
+    audio();
+  }, true);
+  document.addEventListener('visibilitychange', function () { if (ctx && document.visibilityState === 'visible') audio(); });
+  /* tokom vožnje se glas čuje i kad je iPhone u nečujnom režimu; van vožnje telefon sam odlučuje (potrebno i za mikrofon) */
+  function session(on) { try { if (navigator.audioSession) navigator.audioSession.type = on ? 'playback' : 'auto'; } catch (e) {} }
 
   /* ---------- sintetički glas ---------- */
   function loadVoices() { voices = root.speechSynthesis ? speechSynthesis.getVoices() : []; }
@@ -226,7 +237,8 @@
     sources.forEach(function (s) { try { s.stop(); } catch (e) {} });
     sources = []; playingUntil = 0;
   }
-  function playKeys(keys, src) {
+  /* silent: šta uraditi ako telefon uopšte ne pusti zvuk */
+  function playKeys(keys, src, silent) {
     var c = audio(); if (!c) return false;
     var l = (src || '') + S.lang, list = [];
     for (var i = 0; i < keys.length; i++) {
@@ -248,6 +260,11 @@
       t += b.duration / rate + 0.025;
     });
     playingUntil = t;
+    var t0 = c.currentTime, mine = sources[0];
+    setTimeout(function () {
+      if (sources[0] !== mine || (c.state === 'running' && c.currentTime > t0)) return;
+      stuck = true; stopClips(); if (silent) silent();
+    }, 600);
     return true;
   }
 
@@ -261,7 +278,7 @@
         var k = I18N.clipKey(t);
         if (!k) ok = false; else keys.push(k);
       });
-      if (ok && playKeys(keys, src)) return true;
+      if (ok && playKeys(keys, src, function () { speakText(I18N.tokensText(tokens, S.lang)); })) return true;
     }
     speakText(I18N.tokensText(tokens, S.lang));
     return false;
@@ -275,7 +292,7 @@
 
   root.Voice = {
     init: function (settings) { S = settings; },
-    audio: audio, listVoices: listVoices, pickVoice: pickVoice, voicesLoaded: function () { return voices.length > 0; },
+    audio: audio, session: session, listVoices: listVoices, pickVoice: pickVoice, voicesLoaded: function () { return voices.length > 0; },
     speakText: speakText, speakTokens: speakTokens, cancel: cancel,
     loadLang: loadLang, loadPack: loadPack, hasPack: hasPack, clipSource: clipSource, startRecording: startRecording, stopRecording: stopRecording, isRecording: isRecording,
     saveClip: saveClip, removeClip: removeClip, hasClip: hasClip, playKeys: playKeys, missing: missing
