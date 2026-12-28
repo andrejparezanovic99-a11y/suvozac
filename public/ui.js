@@ -157,5 +157,11 @@
     if (b.dataset.open) open(b.dataset.open); else if (b.dataset.nav) tab(b.dataset.nav); else back();
   });
 
+  /* Netlify na besplatnom planu dodaje bedž "Powered by Netlify" dole desno. On je deo plana i ne sakriva se;
+     aplikacija mu samo ostavi mesto, da ne prekrije meni ni Stop. Kad bedža nema, mesta nema. */
+  function badge() { document.body.classList.toggle('nl-space', !!$('nl-badge-frame')); }
+  if (root.MutationObserver) new MutationObserver(badge).observe(document.body, { childList: true });
+  badge();
+
   root.UI = { icon: icon, arrow: arrow, strip: strip, level: level, COLOR: COLOR, open: open, back: back, home: home, tab: tab, guard: guard, unguard: unguard, onOpen: opened };
 })(window);
