@@ -11,6 +11,10 @@
  *  DELETE /api/stages/:id                 admin: brisanje deonice
  *  GET    /api/stages/:id/leaderboard     tabela: najbolja vožnja svakog vozača
  *  GET    /api/stages/:id/runs            sve vožnje svih vozača (?offset=, po 100) + moje vožnje
+ *  POST   /api/stages/:id/events          admin: termin trke {name, starts_at, ends_at}
+ *  POST   /api/stages/:id/events/:eid     admin: izmena termina
+ *  DELETE /api/stages/:id/events/:eid     admin: brisanje termina i njegove tabele
+ *  POST   /api/stages/:id/start           admin: mesto starta i cilja na kružnoj stazi {start_m}
  *  POST   /api/runs                       upis vremena {stage_id, time_ms, max_kmh, jump}
  */
 import { getDatabase } from '@netlify/database';
@@ -64,11 +68,17 @@ function stageOut(s, withCoords) {
     length_m: s.length_m, status: s.status, created_at: s.created_at, target_ms: targetMs(s),
     start: s.coords ? s.coords[0] : undefined, end: s.coords ? s.coords[s.coords.length - 1] : undefined,
     author: s.author || undefined, runs: s.runs != null ? Number(s.runs) : undefined,
-    best_ms: s.best_ms != null ? Number(s.best_ms) : undefined, best_diff: s.best_diff != null ? Number(s.best_diff) : undefined
+    best_ms: s.best_ms != null ? Number(s.best_ms) : undefined, best_diff: s.best_diff != null ? Number(s.best_diff) : undefined,
+    group: s.grp || undefined, variant: s.variant || undefined, sort: s.sort || 0, place: s.place || undefined,
+    loop: !!s.loop, official_m: s.official_m || undefined, start_m: Number(s.start_m) || 0, timing: s.timing || 'open', descriptions: s.descriptions || undefined
   };
+  if (o.timing === 'events') o.event = s.event || null; // termin koji upravo traje, ili null: merenje je zaključano
   if (withCoords) o.coords = s.coords;
   return o;
 }
+
+const eventOut = (e) => ({ id: e.id, name: e.name, starts_at: new Date(e.starts_at).toISOString(), ends_at: new Date(e.ends_at).toISOString() });
+const isNow = (e, now = Date.now()) => new Date(e.starts_at).getTime() <= now && now <= new Date(e.ends_at).getTime();
 
 /* ---------- mail administratoru o novom predlogu (Resend) ---------- */
 const MAIL_TO = 'rallycodriver.info@gmail.com';
@@ -172,7 +182,9 @@ export async function handle(req, { db, user, deleteIdentity, mail = sendMail })
       const rows = await sql`
         SELECT s.*, COUNT(r.id) AS runs, MIN(r.time_ms) AS best_ms, MIN(r.diff_ms) AS best_diff
         FROM stages s LEFT JOIN runs r ON r.stage_id = s.id
-        WHERE s.status = 'approved' GROUP BY s.id ORDER BY s.name LIMIT 500`;
+        WHERE s.status = 'approved' GROUP BY s.id ORDER BY COALESCE(s.grp, s.name), s.sort, s.name LIMIT 500`;
+      const live = await sql`SELECT * FROM stage_events WHERE starts_at <= NOW() AND ends_at >= NOW()`;
+      for (const e of live) { const s = rows.find((x) => x.id === e.stage_id); if (s) s.event = eventOut(e); }
       return json({ stages: rows.map((s) => stageOut(s, false)) });
     }
 
@@ -220,9 +232,55 @@ export async function handle(req, { db, user, deleteIdentity, mail = sendMail })
       if (!stage) return fail(404, 'not_found');
       const visible = stage.status === 'approved' || admin || (user && stage.created_by === user.id);
       if (!visible) return fail(404, 'not_found');
+      // termini: server računa po svom satu, nikad po satu telefona
+      const events = stage.timing === 'events' ? (await sql`SELECT * FROM stage_events WHERE stage_id = ${id} ORDER BY starts_at DESC`).map(eventOut) : [];
+      stage.event = events.find((e) => isNow(e)) || null;
+      // tabela se kod takvih staza vodi posebno za svaki termin: izabrani (?event=), inače tekući, inače poslednji
+      const wanted = Number(url.searchParams.get('event'));
+      const shown = stage.timing === 'events' ? events.find((e) => e.id === wanted) || stage.event || events.find((e) => new Date(e.starts_at) <= new Date()) || null : null;
+      const eid = shown ? shown.id : null;
+      const noTable = stage.timing === 'events' && !shown;
 
       // GET /api/stages/:id
-      if (!parts[2] && method === 'GET') return json({ stage: stageOut(stage, true) });
+      if (!parts[2] && method === 'GET') {
+        const o = stageOut(stage, true);
+        if (stage.timing === 'events') o.events = events;
+        // ostali krugovi iste staze: za izbor kruga i da aplikacija prepozna pogrešnu varijantu
+        if (stage.grp) {
+          const vs = await sql`SELECT * FROM stages WHERE grp = ${stage.grp} AND status = 'approved' ORDER BY sort, id`;
+          o.variants = vs.map((v) => ({ id: v.id, name: v.name, variant: v.variant || undefined, length_m: v.length_m, official_m: v.official_m || undefined, start_m: Number(v.start_m) || 0, coords: v.coords }));
+        }
+        return json({ stage: o });
+      }
+
+      // termini trka — samo administrator
+      if (parts[2] === 'events') {
+        if (!admin) return fail(403, 'admin');
+        if (stage.timing !== 'events') return fail(400, 'no_events');
+        const evId = parts[3] ? Number(parts[3]) : null;
+        if (parts[3] && !events.some((e) => e.id === evId)) return fail(404, 'not_found');
+        if (method === 'DELETE' && evId) { await sql`DELETE FROM stage_events WHERE id = ${evId} AND stage_id = ${id}`; return json({ ok: true }); }
+        if (method === 'POST') {
+          const name = cleanText(body.name, 60), from = new Date(body.starts_at), to = new Date(body.ends_at);
+          if (!name || name.length < 3) return fail(400, 'name');
+          if (!body.starts_at || !body.ends_at || isNaN(from) || isNaN(to) || to <= from || to - from > 14 * 86400e3) return fail(400, 'dates');
+          if (events.some((e) => e.id !== evId && new Date(e.starts_at) < to && from < new Date(e.ends_at))) return fail(409, 'overlap');
+          const rows = evId
+            ? await sql`UPDATE stage_events SET name = ${name}, starts_at = ${from.toISOString()}, ends_at = ${to.toISOString()} WHERE id = ${evId} RETURNING *`
+            : await sql`INSERT INTO stage_events (stage_id, name, starts_at, ends_at) VALUES (${id}, ${name}, ${from.toISOString()}, ${to.toISOString()}) RETURNING *`;
+          return json({ event: eventOut(rows[0]) }, evId ? 200 : 201);
+        }
+        return fail(405, 'method');
+      }
+
+      // mesto starta i cilja: koordinate se ne menjaju, pamti se samo pomeraj duž staze; stara vremena važe jer je krug isti
+      if (parts[2] === 'start' && method === 'POST') {
+        if (!admin) return fail(403, 'admin');
+        const m = Number(body.start_m);
+        if (!stage.loop || body.start_m == null || !(m >= 0 && m < stage.length_m)) return fail(400, 'start');
+        const rows = await sql`UPDATE stages SET start_m = ${Math.round(m * 10) / 10} WHERE id = ${id} RETURNING *`;
+        return json({ stage: stageOut(rows[0], false) });
+      }
 
       // DELETE /api/stages/:id
       if (!parts[2] && method === 'DELETE') {
@@ -247,16 +305,16 @@ export async function handle(req, { db, user, deleteIdentity, mail = sendMail })
 
       // GET /api/stages/:id/leaderboard
       if (parts[2] === 'leaderboard' && method === 'GET') {
-        if (stage.status !== 'approved') return json({ stage: stageOut(stage, false), rows: [], me: null });
+        if (stage.status !== 'approved' || noTable) return json({ stage: stageOut(stage, false), event: null, rows: [], me: null });
         const order = stage.kind === 'regularity' ? 'diff' : 'time';
         const best = order === 'diff'
           ? await sql`SELECT DISTINCT ON (r.user_id) r.user_id, r.time_ms, r.diff_ms, r.avg_kmh, r.jump, r.created_at, p.nickname, p.car
-                      FROM runs r JOIN profiles p ON p.user_id = r.user_id WHERE r.stage_id = ${id}
+                      FROM runs r JOIN profiles p ON p.user_id = r.user_id WHERE r.stage_id = ${id} AND (${eid}::int IS NULL OR r.event_id = ${eid}::int)
                       ORDER BY r.user_id, r.diff_ms ASC, r.created_at ASC`
           : await sql`SELECT DISTINCT ON (r.user_id) r.user_id, r.time_ms, r.diff_ms, r.avg_kmh, r.jump, r.created_at, p.nickname, p.car
-                      FROM runs r JOIN profiles p ON p.user_id = r.user_id WHERE r.stage_id = ${id}
+                      FROM runs r JOIN profiles p ON p.user_id = r.user_id WHERE r.stage_id = ${id} AND (${eid}::int IS NULL OR r.event_id = ${eid}::int)
                       ORDER BY r.user_id, r.time_ms ASC, r.created_at ASC`;
-        const counts = await sql`SELECT user_id, COUNT(*) AS n FROM runs WHERE stage_id = ${id} GROUP BY user_id`;
+        const counts = await sql`SELECT user_id, COUNT(*) AS n FROM runs WHERE stage_id = ${id} AND (${eid}::int IS NULL OR event_id = ${eid}::int) GROUP BY user_id`;
         const n = Object.fromEntries(counts.map((c) => [c.user_id, Number(c.n)]));
         best.sort((a, b) => (order === 'diff' ? a.diff_ms - b.diff_ms : a.time_ms - b.time_ms) || new Date(a.created_at) - new Date(b.created_at));
         const rows = best.map((r, i) => ({
@@ -264,22 +322,22 @@ export async function handle(req, { db, user, deleteIdentity, mail = sendMail })
           avg_kmh: r.avg_kmh, jump: r.jump, date: r.created_at, runs: n[r.user_id] || 1, me: !!user && r.user_id === user.id
         }));
         const me = rows.find((r) => r.me) || null;
-        return json({ stage: stageOut(stage, false), order, rows: rows.slice(0, 100), me });
+        return json({ stage: stageOut(stage, false), event: shown, order, rows: rows.slice(0, 100), me });
       }
 
       // GET /api/stages/:id/runs — sva vremena ikad; isti redosled kao tabela (regularnost: najbliži zadatom vremenu)
       if (parts[2] === 'runs' && method === 'GET') {
-        if (stage.status !== 'approved') return json({ total: 0, rows: [], mine: [] });
+        if (stage.status !== 'approved' || noTable) return json({ total: 0, rows: [], mine: [] });
         const offset = Math.min(1e6, Math.max(0, Math.floor(Number(url.searchParams.get('offset'))) || 0));
         const reg = stage.kind === 'regularity';
         const rows = reg
-          ? await sql`SELECT r.*, p.nickname, p.car FROM runs r JOIN profiles p ON p.user_id = r.user_id WHERE r.stage_id = ${id}
+          ? await sql`SELECT r.*, p.nickname, p.car FROM runs r JOIN profiles p ON p.user_id = r.user_id WHERE r.stage_id = ${id} AND (${eid}::int IS NULL OR r.event_id = ${eid}::int)
                       ORDER BY r.diff_ms ASC, r.created_at ASC, r.id ASC LIMIT 100 OFFSET ${offset}`
-          : await sql`SELECT r.*, p.nickname, p.car FROM runs r JOIN profiles p ON p.user_id = r.user_id WHERE r.stage_id = ${id}
+          : await sql`SELECT r.*, p.nickname, p.car FROM runs r JOIN profiles p ON p.user_id = r.user_id WHERE r.stage_id = ${id} AND (${eid}::int IS NULL OR r.event_id = ${eid}::int)
                       ORDER BY r.time_ms ASC, r.created_at ASC, r.id ASC LIMIT 100 OFFSET ${offset}`;
-        const total = Number((await sql`SELECT COUNT(*) AS n FROM runs WHERE stage_id = ${id}`)[0].n);
+        const total = Number((await sql`SELECT COUNT(*) AS n FROM runs WHERE stage_id = ${id} AND (${eid}::int IS NULL OR event_id = ${eid}::int)`)[0].n);
         const mine = user && !offset
-          ? await sql`SELECT * FROM runs WHERE stage_id = ${id} AND user_id = ${user.id} ORDER BY created_at DESC, id DESC LIMIT 500` : [];
+          ? await sql`SELECT * FROM runs WHERE stage_id = ${id} AND user_id = ${user.id} AND (${eid}::int IS NULL OR event_id = ${eid}::int) ORDER BY created_at DESC, id DESC LIMIT 500` : [];
         const out = (r) => ({ time_ms: r.time_ms, diff_ms: r.diff_ms, avg_kmh: r.avg_kmh, jump: r.jump, date: r.created_at });
         return json({
           total,
@@ -298,6 +356,14 @@ export async function handle(req, { db, user, deleteIdentity, mail = sendMail })
     const sid = Number(body.stage_id);
     const st = (await sql`SELECT * FROM stages WHERE id = ${sid} AND status = 'approved'`)[0];
     if (!st) return fail(404, 'not_found');
+    // staza koja se meri samo tokom trke: termin mora da traje sada, po satu servera, a krug da je odvezen u njemu
+    let eventId = null;
+    if (st.timing === 'events') {
+      const ev = (await sql`SELECT * FROM stage_events WHERE stage_id = ${sid} AND starts_at <= NOW() AND ends_at >= NOW() LIMIT 1`)[0];
+      const driven = body.driven_at != null ? new Date(body.driven_at) : new Date();
+      if (!ev || isNaN(driven) || !isNow(ev, driven.getTime() + (driven > new Date() ? -60000 : 0))) return fail(403, 'locked');
+      eventId = ev.id;
+    }
     const time = Math.round(Number(body.time_ms));
     const maxKmh = Number(body.max_kmh) || null;
     // provera: nemoguće brza ili predugačka vožnja se ne upisuje
@@ -308,13 +374,13 @@ export async function handle(req, { db, user, deleteIdentity, mail = sendMail })
     if (recent.length) return fail(429, 'too_fast');
     const tms = targetMs(st);
     const diff = tms != null ? Math.abs(time - tms) : null;
-    await sql`INSERT INTO runs (stage_id, user_id, time_ms, diff_ms, avg_kmh, max_kmh, jump)
-              VALUES (${sid}, ${user.id}, ${time}, ${diff}, ${Math.round(avg * 10) / 10}, ${maxKmh}, ${!!body.jump})`;
+    await sql`INSERT INTO runs (stage_id, user_id, time_ms, diff_ms, avg_kmh, max_kmh, jump, event_id)
+              VALUES (${sid}, ${user.id}, ${time}, ${diff}, ${Math.round(avg * 10) / 10}, ${maxKmh}, ${!!body.jump}, ${eventId})`;
     // mesto u tabeli posle upisa
     const order = st.kind === 'regularity' ? 'diff' : 'time';
     const best = order === 'diff'
-      ? await sql`SELECT user_id, MIN(diff_ms) AS v FROM runs WHERE stage_id = ${sid} GROUP BY user_id`
-      : await sql`SELECT user_id, MIN(time_ms) AS v FROM runs WHERE stage_id = ${sid} GROUP BY user_id`;
+      ? await sql`SELECT user_id, MIN(diff_ms) AS v FROM runs WHERE stage_id = ${sid} AND (${eventId}::int IS NULL OR event_id = ${eventId}::int) GROUP BY user_id`
+      : await sql`SELECT user_id, MIN(time_ms) AS v FROM runs WHERE stage_id = ${sid} AND (${eventId}::int IS NULL OR event_id = ${eventId}::int) GROUP BY user_id`;
     const mine = best.find((b) => b.user_id === user.id);
     const rank = 1 + best.filter((b) => Number(b.v) < Number(mine.v)).length;
     const personalBest = order === 'diff' ? diff <= Number(mine.v) : time <= Number(mine.v);

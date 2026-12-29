@@ -1,5 +1,13 @@
 # Rally co-driver — glasovni suvozač, deonice i tabele vremena
 
+## Kružne staze: Mišeluk i NAVAK (verzija 21)
+
+- Vreme kreće kad se pređe linija starta, bez odbrojavanja. Meri se svaki krug, a u zajedničku tabelu ide svaki krug koji je najbolji u toj vožnji.
+- Krug se ne računa ako je preskočen deo staze, ako se vozi u suprotnom smeru ili se izgubi GPS signal.
+- **NAVAK** je jedna kartica sa pet krugova, svaki sa svojom tabelom. Ako se odveze druga varijanta od izabrane, vreme se ne upisuje.
+- **Mišeluk** je javni put: merenje je zaključano van termina trke. Termin unosi administrator: Deonice → Mišeluk → Termini trka → Dodaj termin. Vreme mora da stigne na server dok termin traje.
+- Administrator može da pomeri start i cilj: dugme „Pomeri start i cilj“ na stranici staze.
+
 ## Šta je novo u verziji 13: novi izgled
 
 - **Donji meni:** Vožnja, Deonice, Statistika, Više. Na vrhu mape su samo pretraga „Gde voziš?“ i sačuvane rute.

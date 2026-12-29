@@ -1,6 +1,6 @@
 /* Rally co-driver — service worker: aplikacija radi i bez interneta (osim nove rute i pretrage). */
-var VERSION = 'suvozac-v20';
-var SHELL = ['./', 'index.html', 'style.css', 'ui.js', 'app.js', 'privacy.js', 'pacenotes.js', 'i18n.js', 'voice.js', 'stages.js', 'vendor/identity.js', 'manifest.webmanifest', 'voices/voices.json',
+var VERSION = 'suvozac-v21';
+var SHELL = ['./', 'index.html', 'style.css', 'ui.js', 'app.js', 'privacy.js', 'pacenotes.js', 'laps.js', 'i18n.js', 'voice.js', 'stages.js', 'vendor/identity.js', 'manifest.webmanifest', 'voices/voices.json',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon.svg', 'icons/apple-touch-icon.png',
   'fonts/barlow-latin-500-normal.woff2', 'fonts/barlow-latin-ext-500-normal.woff2', 'fonts/barlow-latin-600-normal.woff2', 'fonts/barlow-latin-ext-600-normal.woff2',
   'fonts/barlow-latin-700-normal.woff2', 'fonts/barlow-latin-ext-700-normal.woff2', 'fonts/barlow-condensed-latin-700-normal.woff2', 'fonts/barlow-condensed-latin-ext-700-normal.woff2',

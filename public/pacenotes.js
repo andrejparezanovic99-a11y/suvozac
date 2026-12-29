@@ -88,7 +88,8 @@
     if (options) for (var k2 in options) o[k2] = options[k2];
 
     var step = o.step || STEP;
-    var r = resample(latlngs, step);
+    var r = o.grid || resample(latlngs, step);
+    step = o.step = r.step;
     var xs = r.xs, ys = r.ys, n = xs.length;
     var route = {
       proj: r.proj, xs: xs, ys: ys, step: step, n: n,
@@ -192,6 +193,56 @@
 
     finishNotes(notes, o);
     return { route: route, notes: notes, curv: curv };
+  }
+
+  /* --- Kružna staza ---
+   * latlngs počinje i završava se na istom mestu. Krug se deli na N jednakih delova, pa se krivine traže na tri kruga zaredom
+   * i uzimaju iz srednjeg: tako i krivina preko linije starta i najava pre kraja kruga izlaze ispravno. */
+  function analyzeLoop(latlngs, options) {
+    var want = (options && options.step) || STEP, rough = resample(latlngs, 1), len = 0, pr = rough.proj;
+    for (var i = 1; i < latlngs.length; i++) { var a = pr.fwd(latlngs[i - 1][0], latlngs[i - 1][1]), b = pr.fwd(latlngs[i][0], latlngs[i][1]); len += Math.hypot(b[0] - a[0], b[1] - a[1]); }
+    var N = Math.max(12, Math.round(len / want)), step = len / N, xs = [], ys = [], seg = 1, done = 0;
+    var p = latlngs.map(function (q) { return pr.fwd(q[0], q[1]); });
+    for (var k = 0; k < N; k++) {
+      var s = k * step;
+      for (;;) { var d = Math.hypot(p[seg][0] - p[seg - 1][0], p[seg][1] - p[seg - 1][1]); if (done + d >= s || seg === p.length - 1) break; done += d; seg++; }
+      var t = d > 0 ? Math.min(1, (s - done) / d) : 0;
+      xs.push(p[seg - 1][0] + (p[seg][0] - p[seg - 1][0]) * t); ys.push(p[seg - 1][1] + (p[seg][1] - p[seg - 1][1]) * t);
+    }
+    var res = { base: { proj: pr, xs: xs, ys: ys, step: step, N: N, length: N * step } };
+    var three = tile(res.base, 3), L = N * step, o = {}, key;
+    for (key in options || {}) o[key] = options[key];
+    o.grid = three;
+    var all = analyze(null, o);
+    res.route = tile(res.base, 1); res.route.loop = true; res.curv = all.curv.slice(N, 2 * N + 1);
+    res.notes = all.notes.filter(function (n) { return n.s0 >= L && n.s0 < 2 * L; }).map(function (n) { return shift(n, -L); });
+    return res;
+  }
+  function tile(b, laps) {
+    var n = b.N * laps + 1, xs = new Array(n), ys = new Array(n);
+    for (var i = 0; i < n; i++) { xs[i] = b.xs[i % b.N]; ys[i] = b.ys[i % b.N]; }
+    return { proj: b.proj, xs: xs, ys: ys, step: b.step, n: n, length: (n - 1) * b.step, latlng: function (i) { return b.proj.inv(xs[i], ys[i]); } };
+  }
+  function shift(n, d) { var c = {}; for (var k in n) c[k] = n[k]; c.s0 += d; c.s1 += d; c.sApex += d; return c; }
+  /* ruta i beleške za više krugova zaredom, da ostatak vožnje radi kao na običnoj, dugačkoj ruti */
+  function unroll(res, laps) {
+    var L = res.base.length, notes = [];
+    for (var i = 0; i < laps; i++) res.notes.forEach(function (n) { notes.push(shift(n, i * L)); });
+    return { route: tile(res.base, laps), notes: notes, lap: L };
+  }
+  /* isti krug, a start pomeren m metara od prve tačke; ostale tačke ostaju tačno kakve jesu */
+  function moveStart(latlngs, m) {
+    if (!(m > 0)) return latlngs;
+    var pr = makeProjection(latlngs), run = 0;
+    for (var i = 1; i < latlngs.length; i++) {
+      var a = pr.fwd(latlngs[i - 1][0], latlngs[i - 1][1]), b = pr.fwd(latlngs[i][0], latlngs[i][1]), d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (run + d > m) {
+        var t = (m - run) / d, s = pr.inv(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t);
+        return [s].concat(latlngs.slice(i), latlngs.slice(1, i), [s]);
+      }
+      run += d;
+    }
+    return latlngs;
   }
 
   /* pažnja / into — računa se posle svih izmena liste */
@@ -362,7 +413,8 @@
     finishNotes: finishNotes,
     smoothTrace: smoothTrace,
     locate: locate,
-    pointAt: pointAt
+    pointAt: pointAt,
+    analyzeLoop: analyzeLoop, unroll: unroll, moveStart: moveStart
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Pacenotes = api;

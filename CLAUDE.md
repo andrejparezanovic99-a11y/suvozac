@@ -13,6 +13,7 @@ PWA (web aplikacija koja se instalira na telefon). To je glasovni suvozač kao u
   - `style.css`: boje i slova su promenljive u `:root`. Fontovi Barlow i Barlow Condensed su u `fonts/` (OFL), i spisak je u `sw.js`.
   - `privacy.js`: politika privatnosti na 6 jezika. Menja se uvek kad se promeni šta aplikacija čuva ili šalje. `CONTACT` je javni email za kontakt.
   - `pacenotes.js`: prepoznavanje krivina iz geometrije rute (preuzorkovanje, zakrivljenost, klasifikacija 1–6, hairpin, square), `locate`, `smoothTrace`.
+  - `laps.js`: praćenje kruga na kružnoj stazi (`Laps.tracker`, `Laps.group`). Prati napredak redom duž staze; preskočen deo, suprotan smer ili rupa u GPS-u poništavaju krug. `group` prati i ostale varijante iste staze i javlja koja je odvezena.
   - `i18n.js`: svi tekstovi i reči za govor. Najava se pravi od „tokena“ (`noteTokens`, `callTokens`). Svaki novi tekst mora da se doda u **svih 6 jezika**.
   - `voice.js`: sintetički glas (bira najbolji), „AI glas (ugrađeni)“ (`voiceName: 'ai'`, snimci iz `voices/`) i „moj snimljeni glas“ (snimci reči u IndexedDB, sečenje tišine, spajanje).
   - `voices/<jezik>/<ključ>.mp3`: snimci ugrađenog glasa (za sada `sr` i `en`), ključevi su iz `I18N.recordList`. Spisak je u `voices/voices.json` (čitaju ga i `voice.js` i `sw.js`), pa novi snimak ili jezik mora da se upiše i tu. Za jezik bez snimaka `'ai'` radi kao automatski glas. Ako najavi fali makar jedan snimak, cela ide sintetičkim glasom. Kad stigne jedan dugačak snimak sa svim rečima: iseci ga po prepoznatom govoru, ne samo po tišini (neke reči su spojene, a fraze imaju pauzu u sebi), i svaki isečak proveri prepoznavanjem govora.
@@ -38,6 +39,9 @@ PWA (web aplikacija koja se instalira na telefon). To je glasovni suvozač kao u
 - Svaka vožnja počinje sa uključenim zvukom, i kad je prethodna bila utišana. Ikonica na dugmetu pokazuje stanje, a isključen zvuk je žut.
 - Na javnoj adresi Netlify (besplatan plan) dodaje bedž dole desno. Ne sakrivamo ga, nego mu ostavljamo mesto (`body.nl-space`, `--low` u `style.css`). Na probnim linkovima se ne vidi, pa izgled dna proveri i na glavnoj adresi.
 - AI glas ima dva puta: AudioContext, pa `<audio>` (`playFile` u `voice.js`), jer iPhone ume da zaustavi AudioContext usred prave vožnje. Glas telefona čita najavu tek ako oba ne uspeju. Na dnu menija Više u zagradi piše kako su puštene najave u poslednjoj vožnji: snimak/rezervni snimak/glas telefona i stanje zvuka.
+- **Kružne staze** (`stages.loop`): start i cilj su isto mesto, bez odbrojavanja; vreme kreće prelaskom linije i meri se svaki krug. `Pacenotes.analyzeLoop` traži krivine i preko linije, `unroll` pravi više krugova zaredom za vožnju (`drive.R`, `drive.notes`). Prikazuje se `official_m`, a računa se sa `length_m`. Start se pomera sa `start_m`, a `coords` se nikad ne menjaju.
+- **Mišeluk je javni put** (`timing = 'events'`): meri se samo dok traje termin iz `stage_events`, po satu servera; server odbija sve van termina, a tabela je posebna za svaki termin. Termine unosi samo administrator. NAVAK (`grp`) je jedna kartica sa pet krugova i posebnim tabelama.
+- Pre vožnje na kružnoj stazi korisnik mora da potvrdi da je staza zatvorena, odnosno da je u terminu.
 - Deonice predlažu korisnici, a objavljuju se tek kad ih administrator odobri.
 - Nema masovnog preuzimanja OSM mapa, jer to zabranjuju pravila OpenStreetMap-a.
 - Netlify Free plan ima 300 kredita mesečno, a svaka objava na produkciju košta 15. Izmene skupljaj u manje objava i za probu koristi deploy preview, koji je besplatan.
