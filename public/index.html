@@ -47,6 +47,13 @@
         <button type="button" id="rvYes" class="primary" data-i18n="approve"></button>
       </div>
     </div>
+    <div id="startBox" hidden>
+      <p id="smHelp" class="tip"></p>
+      <div id="smEnds" class="tabs"><button type="button" class="tab6" data-end="from" data-i18n="startW"></button><button type="button" class="tab6" data-end="to" data-i18n="finishW"></button></div>
+      <div class="row"><button type="button" id="smMinus" class="secondary">− 5 m</button><b id="smVal"></b><button type="button" id="smPlus" class="secondary">+ 5 m</button></div>
+      <button type="button" id="smRoute" class="primary wide" data-i18n="calcRoad" hidden></button>
+      <div class="row"><button type="button" id="smCancel" class="outline" data-i18n="cancel"></button><button type="button" id="smSave" class="primary" data-i18n="save"></button></div>
+    </div>
     <div class="tools">
       <button type="button" id="btnVia" class="tool"><i class="ic" data-ic="via"></i><span data-i18n="toolVia"></span></button>
       <button type="button" id="btnHazard" class="tool"><i class="ic" data-ic="note"></i><span data-i18n="toolNote"></span></button>
@@ -352,6 +359,19 @@
   </form>
 </dialog>
 
+<dialog id="dlgEvent">
+  <form method="dialog" class="dlg" id="eventForm">
+    <h2 id="evTitle2"></h2>
+    <label class="fld"><span data-i18n="evNameL"></span><input id="evName" type="text" maxlength="60"></label>
+    <label class="fld"><span data-i18n="evFromL"></span><input id="evFrom" type="datetime-local"></label>
+    <label class="fld"><span data-i18n="evToL"></span><input id="evTo" type="datetime-local"></label>
+    <p class="tip" data-i18n="evHelp"></p>
+    <p id="evMsg" class="hint red"></p>
+    <button type="submit" class="primary" data-i18n="save"></button>
+    <button value="cancel" class="outline" data-i18n="cancel"></button>
+  </form>
+</dialog>
+
 <dialog id="dlgDelete">
   <form method="dialog" class="dlg">
     <h2 data-i18n="delAccQ"></h2>
@@ -430,12 +450,13 @@
   </form>
 </dialog>
 
-<div id="attrib" hidden>© OpenStreetMap</div>
+<div id="attrib" hidden>© OpenStreetMap contributors</div>
 <div id="toast" role="status" hidden></div>
 
 <script src="vendor/leaflet/leaflet.js"></script>
 <script src="ui.js"></script>
 <script src="pacenotes.js"></script>
+<script src="laps.js"></script>
 <script src="i18n.js"></script>
 <script src="privacy.js"></script>
 <script src="voice.js"></script>
