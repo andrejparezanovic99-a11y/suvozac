@@ -48,8 +48,10 @@
       </div>
     </div>
     <div id="startBox" hidden>
-      <p class="hint" data-i18n="moveStartD"></p>
+      <p id="smHelp" class="tip"></p>
+      <div id="smEnds" class="tabs"><button type="button" class="tab6" data-end="from" data-i18n="startW"></button><button type="button" class="tab6" data-end="to" data-i18n="finishW"></button></div>
       <div class="row"><button type="button" id="smMinus" class="secondary">− 5 m</button><b id="smVal"></b><button type="button" id="smPlus" class="secondary">+ 5 m</button></div>
+      <button type="button" id="smRoute" class="primary wide" data-i18n="calcRoad" hidden></button>
       <div class="row"><button type="button" id="smCancel" class="outline" data-i18n="cancel"></button><button type="button" id="smSave" class="primary" data-i18n="save"></button></div>
     </div>
     <div class="tools">
@@ -448,7 +450,7 @@
   </form>
 </dialog>
 
-<div id="attrib" hidden>© OpenStreetMap</div>
+<div id="attrib" hidden>© OpenStreetMap contributors</div>
 <div id="toast" role="status" hidden></div>
 
 <script src="vendor/leaflet/leaflet.js"></script>

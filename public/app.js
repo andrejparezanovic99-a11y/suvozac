@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = 21;   // isti broj kao VERSION u sw.js; vidi se na dnu Podešavanja
+  var APP_VERSION = 22;   // isti broj kao VERSION u sw.js; vidi se na dnu Podešavanja
   var OSRM = 'https://router.project-osrm.org/route/v1/driving/';
   var NOMINATIM = 'https://nominatim.openstreetmap.org/search';
   var C = UI.COLOR;
@@ -128,7 +128,7 @@
     var dark = !!S.darkMap, want = dark ? 'dark' : 'osm';
     if (!tiles || tiles._kind !== want) {
       if (tiles) map.removeLayer(tiles);
-      var opt = { maxZoom: 19, crossOrigin: 'anonymous', attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · OSRM' };
+      var opt = { maxZoom: 19, crossOrigin: 'anonymous', attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · OSRM' };
       tiles = dark ? new DarkTiles(opt) : Lf.tileLayer(TILE_URL, opt);
       tiles._kind = want; tiles.addTo(map); tiles.bringToBack();
     }
@@ -151,14 +151,14 @@
   function stageOf() { var r = curRoute(); return r && r.stage ? r.stage : null; }
   var hooks = {};
   /* učitavanje deonice sa servera kao rute (A i B se ne mogu pomerati) */
-  function loadStage(st) {
+  function loadStage(st, keepView) {
     var c = st.loop ? Pacenotes.moveStart(st.coords, st.start_m || 0) : st.coords;
     newRoute();
     state.wps = [{ lat: c[0][0], lng: c[0][1] }, { lat: c[c.length - 1][0], lng: c[c.length - 1][1] }];
     state.routes = [{ distance: st.length_m, coords: c, steps: [], stage: { id: st.id, name: st.name, kind: st.kind, target_kmh: st.target_kmh, target_ms: st.target_ms, length_m: st.length_m,
       loop: !!st.loop, official_m: st.official_m, start_m: st.start_m || 0, timing: st.timing || 'open', event: st.event || null, group: st.group || null, variant: st.variant || null, variants: st.variants || null, title: st.title || st.name } }];
     state.sel = 0; state.splits = []; state.mode = null; state.routeName = st.title || st.name;
-    showRoute(true);
+    showRoute(!keepView);
   }
 
   function wpIcon(cls, label) {
@@ -260,8 +260,7 @@
     if (document.body.classList.contains('driving') || document.body.classList.contains('recording')) return;
     $('results').hidden = true; $('q').blur();
     if (state.mode === 'start') {
-      var q = Pacenotes.locate(state.result.route, lat, lng);
-      if (q.dist > 60) toast(T('notOnRoute')); else if (hooks.onStartPick) hooks.onStartPick(q.s);
+      if (hooks.onStartPick) hooks.onStartPick(lat, lng);
       return;
     }
     if (state.mode === 'hazard' || state.mode === 'split') {
@@ -333,6 +332,14 @@
     });
   }
 
+  /* put između tačaka, za administratorovo postavljanje starta i cilja: vraća [[lat, lng], ...] */
+  function roadBetween(points) {
+    return fetch(OSRM + points.map(function (p) { return p[1].toFixed(6) + ',' + p[0].toFixed(6); }).join(';') + '?overview=full&geometries=geojson').then(function (r) { return r.json(); }).then(function (j) {
+      if (j.code !== 'Ok' || !j.routes || !j.routes.length) throw new Error(j.code);
+      return j.routes[0].geometry.coordinates.map(function (c) { return [c[1], c[0]]; });
+    });
+  }
+
   function slimRoute(r) {
     var steps = [];
     (r.legs || []).forEach(function (leg) {
@@ -397,7 +404,7 @@
     var r = curRoute(), res = state.result; if (!r || !res) return;
     var list = curvesOf(res.notes), st = r.stage, sec = st && st.target_ms ? st.target_ms / 1000 : (r.duration || r.distance / (50 / 3.6));
     var txt = plural('curvesN', list.length);
-    var off = isLoop(r) && st.official_m;                 // prikazuje se zvanična dužina, a računa se sa onom sa mape
+    var off = st && st.official_m;                 // prikazuje se zvanična dužina, a računa se sa onom sa mape
     $('riKm').textContent = fmtNum((off || res.route.length) / 1000, off ? 2 : 1) + ' km';
     $('riMeta').textContent = txt + ', ' + (isLoop(r) ? T('circuit') : T('aboutMin').replace('{n}', Math.max(1, Math.round(sec / 60))));
     paintDrive();
@@ -430,6 +437,8 @@
       for (var i = Math.max(0, a); i <= (loop ? b : Math.min(last, b)); i++) pts.push(res.route.latlng(loop ? i % last : i));
       if (pts.length < 2) { var p = Pacenotes.pointAt(res.route, n.sApex); pts = [p, p]; }
       var pl = Lf.polyline(pts, { color: noteColor(n), weight: w + (n.type === 'hazard' ? 4 : 0), opacity: 1, lineCap: n.type === 'hazard' ? 'round' : 'butt' }).addTo(state.layers);
+      // dok se bira mesto na putu (start, beleška, međuvreme), dodir na krivinu važi kao dodir na put, a ne otvara belešku
+      pl.on('click', function (e) { if (!state.mode) return; Lf.DomEvent.stop(e); this.closePopup(); mapTap(e.latlng.lat, e.latlng.lng); });
       pl.bindPopup('<b>' + esc(I18N.noteText(n, S.lang, S.notation)) + '</b>' +
         (n.radius && !n.edited ? '<br>R ≈ ' + n.radius + ' m · ' + n.angle + '°' : '') +
         '<br><button class="pedit" data-i="' + idx + '">' + esc(T('editNote')) + '</button>');
@@ -671,7 +680,7 @@
     if (!state.routes[0].stage) delete state.routes[0].stage;
     state.savedKey = savedKey(r);
     showRoute(true);
-    if (isLoop(curRoute()) && hooks.freshStage) hooks.freshStage(curRoute().stage).then(paintDrive); // sačuvana kopija ne zna da li je termin otvoren
+    if (stageOf() && (stageOf().loop || stageOf().timing === 'events') && hooks.freshStage) hooks.freshStage(curRoute().stage).then(paintDrive); // sačuvana kopija ne zna da li je termin otvoren
   });
 
   /* ================= moja vremena (samo na ovom telefonu) =================
@@ -1092,6 +1101,7 @@
   }
   function finishTimer() {
     var tm = drive.tm; if (tm.st !== 'run') return;
+    if (!drive.sim && locked(drive.stage)) { shutTimer(); return; }
     tm.st = 'done'; tm.end = performance.now();
     var ms = tm.end - tm.t0;
     var rec = !drive.sim && saveRun({ t: Math.round(ms), d: Date.now(), jump: !!tm.jump, splits: tm.splits.map(Math.round), splitKey: tm.key,
@@ -1135,10 +1145,12 @@
     $('timerBest').textContent = !tm.on ? T('lapWait') : [T('lapN') + ' ' + (tm.n + 1) + (tm.bad ? ': ' + T('lapVoid') : ''),
       tm.last ? T('lastRun') + ' ' + fmtTime(tm.last) : '', tm.best ? T('best') + ' ' + fmtTime(tm.best) : ''].filter(Boolean).join(', ');
   }
+  /* termin je istekao usred vožnje: ništa se više ne meri */
+  function shutTimer() { drive.tm = null; $('timerRow').hidden = true; $('timerBest').textContent = ''; $('splitRow').hidden = true; toast(T('timingShut'), 6000); sayText(T('timingShut')); }
   function lapEvent(e) {
     var tm = drive.tm;
     if (e.type === 'lap' && countStats() && e.ok) { ST.done++; ST.longest = Math.max(ST.longest, drive.lapLen); saveStats(true); }
-    if (tm && locked(drive.stage)) { tm = drive.tm = null; $('timerRow').hidden = true; $('timerBest').textContent = ''; toast(T('timingShut'), 6000); sayText(T('timingShut')); } // termin je istekao usred vožnje
+    if (tm && locked(drive.stage)) { shutTimer(); tm = null; }
     if (!tm) return;                                       // zaključano merenje: krug se prati, ali se ne meri
     if (e.type === 'start') { tm.on = true; tm.t0 = e.t; tm.bad = false; drive.maxSpd = drive.speed < 90 ? drive.speed : 0; beep(1046, 0.25); }
     else if (e.type === 'bad') { tm.bad = true; toast(T('lapBad_' + e.reason), 5000); sayText(T('lapVoid')); }
@@ -1246,11 +1258,14 @@
   }
   /* prava vožnja kroz proveru: zaključano, pa potvrda da je staza zatvorena */
   function askDrive() {
-    var st = stageOf(); if (!st || !st.loop) { startDrive(false); return; }
+    var st = stageOf(); if (!st || !(st.loop || st.timing === 'events')) { startDrive(false); return; }
     var ready = hooks.freshStage ? hooks.freshStage(st) : Promise.resolve(st);
     ready.then(function () {
+      // sačuvana kopija deonice kojoj je administrator u međuvremenu pomerio start ili cilj: vozi se nova putanja
+      var f = st.fresh; delete st.fresh;
+      if (f && !st.loop && JSON.stringify(f.coords) !== JSON.stringify(curRoute().coords)) { f.title = st.title; loadStage(f); toast(T('stageChanged'), 6000); return; }
       paintDrive(); if (locked(st)) { toast(T('timingLocked'), 4000); return; }
-      confirmBox(T(st.timing === 'events' ? 'askClosed' : (st.group === 'NAVAK' ? 'askNavak' : 'askTrack')), T('askYes'), true).then(function (yes) { if (yes) startDrive(false); });
+      confirmBox(st.timing === 'events' ? T('closedWarn').replace('{n}', st.title) + '\n\n' + T('askClosed') : T(st.group === 'NAVAK' ? 'askNavak' : 'askTrack'), T('askYes'), true).then(function (yes) { if (yes) startDrive(false); });
     });
   }
   setInterval(function () { var st = stageOf(); if (!drive && st && st.timing === 'events') paintDrive(); }, 20000); // termin počinje i ističe i dok je ruta na ekranu
@@ -1262,6 +1277,7 @@
     var res = state.result;
     drive = { sim: sim, s: 0, idx: null, next: 0, done: {}, warned: {}, speed: 0, off: false, finishSaid: false, lastT: 0, lastS: null, userPan: 0,
       tm: (S.timer || stageOf()) ? { st: 'wait' } : null, maxSpd: 0, stage: stageOf(), R: res.route, notes: res.notes, lapLen: res.route.length };
+    if (!res.route.loop && locked(drive.stage)) drive.tm = null; // zaključano merenje: simulacija bez štoperice
     if (res.route.loop) {
       // krug se vozi kao dugačka ruta od mnogo istih krugova, pa najave i 3D mapa idu i preko linije starta
       var u = Pacenotes.unroll(res, MAX_LAPS); drive.R = u.route; drive.notes = u.notes; drive.loop = true;
@@ -1465,7 +1481,12 @@
       var q = drive.trk.feed(ll[0], ll[1], at != null ? at : now - (age || 0) * 1000, acc || 0, speed);
       evs = q.events; loc = { s: q.S == null ? 0 : q.S, dist: q.off ? 1e9 : q.dist, i: 0 };
       if (q.S != null) drive.onTrack = true;
-    } else loc = Pacenotes.locate(R, ll[0], ll[1], drive.idx);
+    } else {
+      // koliko je pređeno od prošlog položaja: da se na serpentini ne preskoči na susedni krak
+      var pl = drive.lastLL, gap = pl ? map.distance(pl.ll, ll) : 0, gdt = pl ? (now - pl.t) / 1000 : 0;
+      loc = Pacenotes.locate(R, ll[0], ll[1], drive.idx, pl && !drive.off && gdt < 6 ? { trav: speed != null ? (gap + speed * gdt) / 2 : gap, from: pl.ll } : null);
+      drive.lastLL = { ll: ll, t: now };
+    }
     if (speed == null) {
       if (drive.lastS != null && now > drive.lastT) drive.speed = 0.6 * drive.speed + 0.4 * Math.max(0, (loc.s - drive.lastS) / ((now - drive.lastT) / 1000));
       drive.lastS = loc.s; drive.lastT = now;
@@ -1724,6 +1745,6 @@
   if (firstRun) { saveSettings(); openLang(); }
   // za testiranje iz konzole
   window.Suvozac = { state: state, map: map, setPoint: setPoint, startDrive: startDrive, stopDrive: stopDrive, settings: S, openNoteEditor: openNoteEditor,
-    T: T, W: W, esc: esc, fmtTime: fmtTime, fmtNum: fmtNum, toast: toast, sayText: sayText, store: store, curRoute: curRoute, isLocked: locked, paintDrive: paintDrive, setMode: setMode, varName: varName, loadStage: loadStage, showRoute: showRoute,
+    T: T, W: W, esc: esc, fmtTime: fmtTime, fmtNum: fmtNum, toast: toast, sayText: sayText, store: store, curRoute: curRoute, isLocked: locked, roadBetween: roadBetween, paintDrive: paintDrive, setMode: setMode, varName: varName, loadStage: loadStage, showRoute: showRoute,
     hooks: hooks, confirmBox: confirmBox, plural: plural, SEV_COLOR: SEV_COLOR };
 })();

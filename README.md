@@ -8,6 +8,14 @@
 - **Mišeluk** je javni put: merenje je zaključano van termina trke. Termin unosi administrator: Deonice → Mišeluk → Termini trka → Dodaj termin. Vreme mora da stigne na server dok termin traje.
 - Administrator može da pomeri start i cilj: dugme „Pomeri start i cilj“ na stranici staze.
 
+## Brdske deonice (verzija 22)
+
+Goč, Negotin – Manastir Bukovo, Stara planina, Tara i Mionica / Divčibare. Koriste se samo kad je put zvanično zatvoren za trku: merenje je zaključano van termina, isto kao na Mišeluku, a pre svakog starta vozač potvrđuje upozorenje.
+
+- **Približna trasa** znači da start ili cilj treba proveriti na terenu. Administrator oznaku skida dugmetom „Trasa je proverena“.
+- **Pomeri start i cilj:** izaberi Start ili Cilj i dodirni put, pa doteraj sa ± 5 m. Dodir dalje na istom putu produžava deonicu.
+- **Vlasina** je nacrt i vidi je samo administrator. Postavi start, izračunaj putanju po putu, sačuvaj, pa objavi.
+
 ## Šta je novo u verziji 13: novi izgled
 
 - **Donji meni:** Vožnja, Deonice, Statistika, Više. Na vrhu mape su samo pretraga „Gde voziš?“ i sačuvane rute.

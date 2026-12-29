@@ -195,6 +195,28 @@
     return { route: route, notes: notes, curv: curv };
   }
 
+  /* dužina linije, mesto na liniji najbliže tački i isecanje dela linije (za pomeranje starta i cilja) */
+  function meters(latlngs) { var pr = makeProjection(latlngs), o = [0]; for (var i = 1; i < latlngs.length; i++) { var a = pr.fwd(latlngs[i - 1][0], latlngs[i - 1][1]), b = pr.fwd(latlngs[i][0], latlngs[i][1]); o.push(o[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1])); } return o; }
+  function lineLength(latlngs) { return meters(latlngs)[latlngs.length - 1]; }
+  function along(latlngs, lat, lng) {
+    var pr = makeProjection(latlngs), m = meters(latlngs), p = pr.fwd(lat, lng), best = { s: 0, dist: Infinity };
+    for (var i = 1; i < latlngs.length; i++) {
+      var a = pr.fwd(latlngs[i - 1][0], latlngs[i - 1][1]), b = pr.fwd(latlngs[i][0], latlngs[i][1]), vx = b[0] - a[0], vy = b[1] - a[1], q = vx * vx + vy * vy || 1;
+      var t = Math.max(0, Math.min(1, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vy) / q)), d = Math.hypot(a[0] + vx * t - p[0], a[1] + vy * t - p[1]);
+      if (d < best.dist) best = { s: m[i - 1] + (m[i] - m[i - 1]) * t, dist: d };
+    }
+    return best;
+  }
+  function cutLine(latlngs, from, to) {
+    var m = meters(latlngs), L = m[m.length - 1], out = [];
+    from = Math.max(0, from); to = Math.min(L, to);
+    function at(s) { for (var i = 1; i < m.length; i++) if (m[i] >= s) { var t = m[i] > m[i - 1] ? (s - m[i - 1]) / (m[i] - m[i - 1]) : 0, a = latlngs[i - 1], b = latlngs[i]; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; } return latlngs[latlngs.length - 1]; }
+    if (from <= 0) out.push(latlngs[0]); else out.push(at(from));
+    for (var k = 0; k < m.length; k++) if (m[k] > from + 0.5 && m[k] < to - 0.5) out.push(latlngs[k]);
+    out.push(to >= L ? latlngs[latlngs.length - 1] : at(to));
+    return out;
+  }
+
   /* --- Kružna staza ---
    * latlngs počinje i završava se na istom mestu. Krug se deli na N jednakih delova, pa se krivine traže na tri kruga zaredom
    * i uzimaju iz srednjeg: tako i krivina preko linije starta i najava pre kraja kruga izlaze ispravno. */
@@ -259,21 +281,28 @@
 
   /* --- Pronalaženje pozicije na ruti ---
    * Vraća {i, s, dist}: indeks najbliže tačke, pređeni put (m) i udaljenost od rute (m).
-   * hint = poslednji poznati indeks; prvo se traži lokalno, pa po celoj ruti. */
-  function locate(route, lat, lon, hint) {
+   * hint = poslednji poznati indeks; prvo se traži lokalno, pa po celoj ruti.
+   * move = { trav: pređeno metara od tada, from: [lat, lng] prethodni položaj } ako se zna: na serpentinama su kraci na 15-20 m, pa sama udaljenost nije dovoljna
+   * i prednost ima mesto do kog se stiglo vožnjom po ruti, u smeru u kom se auto kreće. */
+  function locate(route, lat, lon, hint, move) {
     var p = route.proj.fwd(lat, lon);
-    function search(a, b) {
-      var best = -1, bd = Infinity;
+    function search(a, b, near) {
+      var best = -1, bd = Infinity, bestD = Infinity;
       for (var i = Math.max(0, a); i <= Math.min(route.n - 1, b); i++) {
         var dx = route.xs[i] - p[0], dy = route.ys[i] - p[1];
-        var dd = dx * dx + dy * dy;
-        if (dd < bd) { bd = dd; best = i; }
+        var dd = dx * dx + dy * dy, off = near ? i * route.step - near.s : 0, cost = dd + 0.04 * off * off;
+        if (near && near.u) { var a1 = Math.max(0, i - 1), b1 = Math.min(route.n - 1, i + 1), hx = route.xs[b1] - route.xs[a1], hy = route.ys[b1] - route.ys[a1]; cost += (1 - (hx * near.u[0] + hy * near.u[1]) / (Math.hypot(hx, hy) || 1)) * 90; }
+        if (cost < bd) { bd = cost; best = i; bestD = dd; }
       }
-      return { i: best, dist: Math.sqrt(bd) };
+      return { i: best, dist: Math.sqrt(bestD) };
     }
     var res;
     if (hint != null && hint >= 0) {
-      res = search(hint - 20, hint + 300); // 100 m nazad, 1.5 km napred
+      if (move) {
+        var f = route.proj.fwd(move.from[0], move.from[1]), mx = p[0] - f[0], my = p[1] - f[1], md = Math.hypot(mx, my);
+        res = search(hint - 20, hint + 300, { s: hint * route.step + move.trav, u: md > 5 ? [mx / md, my / md] : null });
+      }
+      if (!res || res.dist > 40) res = search(hint - 20, hint + 300); // 100 m nazad, 1.5 km napred
       if (res.dist > 60) {
         var g = search(0, route.n - 1);
         if (g.dist < res.dist) res = g;
@@ -414,7 +443,8 @@
     smoothTrace: smoothTrace,
     locate: locate,
     pointAt: pointAt,
-    analyzeLoop: analyzeLoop, unroll: unroll, moveStart: moveStart
+    analyzeLoop: analyzeLoop, unroll: unroll, moveStart: moveStart,
+    lineLength: lineLength, along: along, cutLine: cutLine
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Pacenotes = api;
